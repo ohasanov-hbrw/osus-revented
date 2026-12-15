@@ -421,8 +421,18 @@ std::string getSampleSetFromInt(int s) {
   return "normal";
 }
 
+// Scale a screen-space rectangle around the logical screen centre.
+static Rectangle scaleRectAboutCentre(Rectangle r, float mul) {
+  if (mul <= 0.0f) mul = 0.001f;
+  float w = r.width * mul;
+  float h = r.height * mul;
+  return Rectangle{320.0f + (r.x + r.width / 2.0f - 320.0f) * mul - w / 2.0f,
+                   240.0f + (r.y + r.height / 2.0f - 240.0f) * mul - h / 2.0f,
+                   w, h};
+}
+
 // Spinner Object background gauge
-void DrawSpinnerMeter(Texture2D *tex, float per) {
+void DrawSpinnerMeter(Texture2D *tex, float per, float scaleMul) {
   // currently broken, TODO
   per = clip(per, 0.001f, 0.999f);
   float x = 0;
@@ -440,17 +450,19 @@ void DrawSpinnerMeter(Texture2D *tex, float per) {
       tex,
       Rectangle{0, 0, static_cast<float>(tex->width),
                 static_cast<float>(tex->height)},
-      ScaleRect(Rectangle{0 + x / 2.0f, 0 + y / 2.0f, 640 - x, 480 - y}),
+      ScaleRect(scaleRectAboutCentre(
+          Rectangle{0 + x / 2.0f, 0 + y / 2.0f, 640 - x, 480 - y}, scaleMul)),
       Vector2{0, 0}, 0, BLACK);
   DrawTexturePro(
       tex, source,
-      ScaleRect(Rectangle{0 + x / 2.0f, (480.0f - y) * (1.0f - per) + y / 2.0f,
-                          640 - x, (480.0f - y) * per}),
+      ScaleRect(scaleRectAboutCentre(
+          Rectangle{0 + x / 2.0f, (480.0f - y) * (1.0f - per) + y / 2.0f,
+                    640 - x, (480.0f - y) * per}, scaleMul)),
       Vector2{0, 0}, 0, WHITE);
 }
 
 // Spinner Object static background
-void DrawSpinnerBack(Texture2D *tex, Color color) {
+void DrawSpinnerBack(Texture2D *tex, Color color, float scaleMul) {
   // currently broken, TODO
   float x = 0;
   float y = 0;
@@ -465,7 +477,8 @@ void DrawSpinnerBack(Texture2D *tex, Color color) {
                       static_cast<float>(tex->height)};
   DrawTexturePro(
       tex, source,
-      ScaleRect(Rectangle{0 + x / 2.0f, y / 2.0f, 640 - x, (480.0f - y)}),
+      ScaleRect(scaleRectAboutCentre(
+          Rectangle{0 + x / 2.0f, y / 2.0f, 640 - x, (480.0f - y)}, scaleMul)),
       Vector2{0, 0}, 0, color);
 }
 

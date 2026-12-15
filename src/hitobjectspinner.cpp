@@ -119,20 +119,20 @@ void Spinner::render(){
         clampedFade /= 2.0f;
     }
     if(gm->renderSpinnerBack){
-        DrawSpinnerBack(&gm->spinnerBack, Fade(WHITE, clampedFade / 2.0f));
+        DrawSpinnerBack(&gm->spinnerBack, Fade(WHITE, clampedFade / 2.0f), Global.skinScale.spinnerBack);
     }
     if(gm->renderSpinnerMetre){
         float progress = neededAngle > 0.0f ? totalRotation / neededAngle : 1.0f;
-        DrawSpinnerMeter(&gm->spinnerMetre, progress);
+        DrawSpinnerMeter(&gm->spinnerMetre, progress, Global.skinScale.spinnerMetre);
     }
 
-    DrawTextureRotate(&gm->spinnerBottom, data.x, data.y, (310.0f/gm->spinnerBottom.width), 0, Fade(spinnerColor, clampedFade));
-    DrawTextureRotate(&gm->spinnerTop, data.x, data.y, (310.0f/gm->spinnerTop.width), renderAngle, Fade(spinnerColor, clampedFade));
+    DrawTextureRotate(&gm->spinnerBottom, data.x, data.y, (310.0f/gm->spinnerBottom.width) * Global.skinScale.spinnerBottom, 0, Fade(spinnerColor, clampedFade));
+    DrawTextureRotate(&gm->spinnerTop, data.x, data.y, (310.0f/gm->spinnerTop.width) * Global.skinScale.spinnerTop, renderAngle, Fade(spinnerColor, clampedFade));
 
     if(gm->renderSpinnerCircle)
-        DrawTextureRotate(&gm->spinnerCircle, data.x, data.y, (310.0f/gm->spinnerCircle.width), renderAngle, Fade(spinnerColor, clampedFade));
+        DrawTextureRotate(&gm->spinnerCircle, data.x, data.y, (310.0f/gm->spinnerCircle.width) * Global.skinScale.spinnerCircle, renderAngle, Fade(spinnerColor, clampedFade));
     if(extra > 1){
-        DrawCNumbersCenter((extra - 1) * 1000, 320, 400, 1, spinnerColor);
+        DrawCNumbersCenter((extra - 1) * 1000, 320, 400, 1 * Global.skinScale.numbers, spinnerColor);
     }
 
 }
@@ -142,13 +142,13 @@ void Spinner::dead_render(){
     GameManager* gm = GameManager::getInstance();
     float clampedFade = (gm->gameFile.fade_in/1.5f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/1.5f);
     if(data.point == 0)
-        DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f * Global.skinScale.hit0 , Fade(WHITE,clampedFade));
     else if(data.point == 1)
-        DrawTextureCenter(&gm->hit50, data.x, data.y, (gm->circlesize/gm->hit50.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit50, data.x, data.y, (gm->circlesize/gm->hit50.width)*0.7f * Global.skinScale.hit50 , Fade(WHITE,clampedFade));
     else if(data.point == 2)
-        DrawTextureCenter(&gm->hit100, data.x, data.y, (gm->circlesize/gm->hit100.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit100, data.x, data.y, (gm->circlesize/gm->hit100.width)*0.7f * Global.skinScale.hit100 , Fade(WHITE,clampedFade));
     else if(data.point == 3 && Global.textureSize.render300)
-        DrawTextureCenter(&gm->hit300, data.x, data.y, (gm->circlesize/gm->hit300.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit300, data.x, data.y, (gm->circlesize/gm->hit300.width)*0.7f * Global.skinScale.hit300 , Fade(WHITE,clampedFade));
 }
 
 //just gives more time to render the "dead" Circle

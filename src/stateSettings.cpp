@@ -28,16 +28,19 @@ SettingsMenu::SettingsMenu() {}
 
 static void updateSettingsInfo(TextBoxSmart &box, std::string &cached,
                                int selection,
-                               const std::vector<std::string> &names) {
+                               const std::vector<std::string> &names,
+                               const std::string &status) {
   const char *name = (selection >= 0 && selection < (int)names.size())
                          ? names[selection].c_str()
                          : "None";
-  char buffer[512];
+  char buffer[1024];
   std::snprintf(buffer, sizeof(buffer),
-                "Settings\n\nSelected: %s\n\nScroll with the mouse wheel or "
-                "by dragging the list.\nClick an option to bring it to the "
-                "centre.\nClick the centred option to select it.",
-                name);
+                "Settings\n\nSelected: %s\n\n%s\n\n"
+                "Scroll with the mouse wheel or by dragging the list.\n"
+                "Click an option to bring it to the centre.\n"
+                "Click the centred option (or Change) to edit it.\n"
+                "Save writes settings.ini.",
+                name, status.c_str());
   std::string text(buffer);
   if (text != cached) {
     cached = text;
@@ -70,7 +73,7 @@ void SettingsMenu::init() {
   list->positions.push_back({rightMostX, bottomMostY});
   list->mouseInputRect = {rightMostX - 310, topMostY, 310,
                           (bottomMostY - topMostY) - 55};
-  list->objectNames = {"Skin", "Mouse", "Display", "Database"};
+  list->objectNames = {"Skin Scale", "Slider", "Display / Audio", "Mouse", "Database"};
 
   auto *save =
       dynamic_cast<ClickableObject *>(menu.elements[SAVE_BUTTON].get());
@@ -128,8 +131,9 @@ void SettingsMenu::init() {
                  {0xAA, 0x00, 0xAA, 192}, "x", BLACK, 20);
 
   menu.init();
+  statusText = "Changes are kept in memory until you press Save.";
   updateSettingsInfo(leftSideBox, leftSideFormatted, list->currentSelection,
-                     list->objectNames);
+                     list->objectNames, statusText);
   initializationStage = STATE_INITIALIZED;
 }
 
@@ -148,7 +152,7 @@ void SettingsMenu::render() {
   leftSideBox.Draw(HAlign::Left, VAlign::Top, WHITE);
   close.render();
   MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
-
+  
   float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
   DrawRectangleLinesEx(ScaleRect({rightMostX - 317.5, 240 - 85 / 2.0, 340, 85}),
                        Scale(4), {0xAA, 0x00, 0xAA, 192});
@@ -164,7 +168,6 @@ void SettingsMenu::update() {
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
 
   MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
-  Global.enableMouse = true;
 
   close.update();
 
@@ -214,24 +217,45 @@ void SettingsMenu::update() {
   list->frameChange += Global.Wheel;
   menu.update();
 
+  bool openSelected = false;
   if (list->centerItemActivated) {
     list->centerItemActivated = false;
-    int selection = list->currentSelection;
-    if (selection >= 0 && selection < (int)list->objectNames.size()) {
-      std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
-                << "settings selection: " << list->objectNames[selection]
-                << std::endl;
-    }
+    openSelected = true;
+  }
+  if (change->action) {
+    change->action = false;
+    openSelected = true;
+  }
+
+  if (save->action) {
+    save->action = false;
+    bool ok = saveSettings();
+    statusText = ok ? "Saved to settings.ini." : "Failed to save settings.ini.";
+    leftSideFormatted.clear();
   }
 
   updateSettingsInfo(leftSideBox, leftSideFormatted, list->currentSelection,
-                     list->objectNames);
+                     list->objectNames, statusText);
 
   bool leaveMenu = close.action;
-  save->action = false;
-  change->action = false;
   close.action = false;
+  int selection = list->currentSelection;
   MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+
+  if (openSelected) {
+    MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
+    MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
+    Global.CurrentState->unload();
+    if (selection == 0) {
+      Global.CurrentState.reset(new SkinScaleMenu());
+    } else {
+      Global.CurrentState.reset(new GeneralSettingsMenu(selection));
+    }
+    Global.CurrentState->init();
+    MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
+    MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
+    return;
+  }
 
   if (leaveMenu) {
     MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);

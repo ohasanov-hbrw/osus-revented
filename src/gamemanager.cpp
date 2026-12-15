@@ -277,7 +277,8 @@ void GameManager::update() {
             hitObject->data.point = 0;
             objectPoints.push_back(OSU_0);
             if (clickCombo > 30) {
-              SetSoundVolume(&SoundFilesAll.data["combobreak"], 1.0f);
+              SetSoundVolume(&SoundFilesAll.data["combobreak"],
+                             (float)(Global.masterVolume * Global.hitVolume));
               PlaySound(&SoundFilesAll.data["combobreak"]);
             }
             maxCombo = std::max(maxCombo, clickCombo);
@@ -355,7 +356,7 @@ void GameManager::update() {
               SetSoundPan(&SoundFilesAll.data[sounds[soundIndex]],
                           1 - clip(hitObject->data.x / 640.0, 0, 1));
               SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex]],
-                             Global.hitVolume * ((float)volume / 100.0f));
+                             (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
               PlaySound(&SoundFilesAll.data[sounds[soundIndex]]);
               // std::cout << sounds[0] << " played \n";
             } else if (SoundFilesAll.data.count(sounds[soundIndex + 1]) == 1 and
@@ -363,7 +364,7 @@ void GameManager::update() {
               SetSoundPan(&SoundFilesAll.data[sounds[soundIndex + 1]],
                           1 - clip(hitObject->data.x / 640.0, 0, 1));
               SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex + 1]],
-                             Global.hitVolume * ((float)volume / 100.0f));
+                             (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
               PlaySound(&SoundFilesAll.data[sounds[soundIndex + 1]]);
               // std::cout << sounds[1] << " played \n";
             }
@@ -394,7 +395,8 @@ void GameManager::update() {
               stop = false;
               tempslider->earlyhit = true;
               if (clickCombo > 30) {
-                SetSoundVolume(&SoundFilesAll.data["combobreak"], 1.0f);
+                SetSoundVolume(&SoundFilesAll.data["combobreak"],
+                             (float)(Global.masterVolume * Global.hitVolume));
                 PlaySound(&SoundFilesAll.data["combobreak"]);
               }
               maxCombo = std::max(maxCombo, clickCombo);
@@ -429,7 +431,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex]]);
                 // std::cout << sounds[0] << " played \n";
               } else if (SoundFilesAll.data.count(sounds[soundIndex + 1]) ==
@@ -438,7 +440,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex + 1]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex + 1]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex + 1]]);
                 // std::cout << sounds[1] << " played \n";
               }
@@ -495,7 +497,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex]]);
                 // std::cout << sounds[0] << " played \n";
               } else if (SoundFilesAll.data.count(sounds[soundIndex + 1]) ==
@@ -504,7 +506,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex + 1]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex + 1]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex + 1]]);
                 // std::cout << sounds[1] << " played \n";
               }
@@ -550,7 +552,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex]]);
                 // std::cout << sounds[0] << " played \n";
               } else if (SoundFilesAll.data.count(sounds[soundIndex + 1]) ==
@@ -559,7 +561,7 @@ void GameManager::update() {
                 SetSoundPan(&SoundFilesAll.data[sounds[soundIndex + 1]],
                             1 - clip(hitObject->data.x / 640.0, 0, 1));
                 SetSoundVolume(&SoundFilesAll.data[sounds[soundIndex + 1]],
-                               Global.hitVolume * ((float)volume / 100.0f));
+                               (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
                 PlaySound(&SoundFilesAll.data[sounds[soundIndex + 1]]);
                 // std::cout << sounds[1] << " played \n";
               }
@@ -866,7 +868,7 @@ void GameManager::run() {
     PlayMusicStream(&backgroundMusic);
     // Global.volume = 1.0f;
     // std::cout << Global.volume << std::endl;
-    SetMusicVolume(&backgroundMusic, Global.volume); // Global.volume
+    SetMusicVolume(&backgroundMusic, (float)(Global.masterVolume * Global.volume)); // Global.volume
     // SeekMusicStream(&backgroundMusic, 0.0f);
     UpdateMusicStream(&backgroundMusic);
     initTimer();
@@ -887,7 +889,7 @@ void GameManager::run() {
   }
   if (Global.startTime >= 0) {
     if (Global.volumeChanged) {
-      SetMusicVolume(&backgroundMusic, Global.volume);
+      SetMusicVolume(&backgroundMusic, (float)(Global.masterVolume * Global.volume));
       Global.volumeChanged = false;
     }
     UpdateMusicStream(&backgroundMusic);

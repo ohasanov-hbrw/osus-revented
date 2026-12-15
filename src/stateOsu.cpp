@@ -29,7 +29,7 @@
 
 
 Game::Game() {
-  volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+  // volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
 }
 
 void Game::init() {
@@ -54,7 +54,7 @@ void Game::init() {
   // MutexUnlock(SWITCHING_STATE);
   MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
   MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
-  parseSettings();
+  //parseSettings(); YOOOOO
   Global.doingTimeConsumingOp = true;
   Global.gameManager->loadGame(Global.selectedPath);
   // MutexLock(ACCESSING_OBJECTS);
@@ -69,7 +69,30 @@ void Game::init() {
   Global.errorLast = 0;
   Global.errorDiv = 0;
 
-  volume.location = Global.volume * 100.0f;
+  // volume.location = Global.volume * 100.0f; // old
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  masterVolume.baseColor = {64, 48, 64, 192};
+  masterVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  hitsoundVolume.baseColor = {64, 48, 64, 192};
+  hitsoundVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  musicVolume.baseColor = {64, 48, 64, 192};
+  musicVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  masterVolume.radius = 55; masterVolume.positions = {{leftMostX + 65, 240}};
+  hitsoundVolume.radius = 40; hitsoundVolume.positions = {{leftMostX + 55, 120}};
+  musicVolume.radius = 40; musicVolume.positions = {{leftMostX + 55, 360}};
+  masterVolume.init(); hitsoundVolume.init(); musicVolume.init();
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
+  masterVolume.internalBox.SetBox({masterVolume.positions[0].x - masterVolume.radius, masterVolume.positions[0].y - masterVolume.radius, masterVolume.radius*2, masterVolume.radius*2});
+  hitsoundVolume.internalBox.SetBox({hitsoundVolume.positions[0].x - hitsoundVolume.radius, hitsoundVolume.positions[0].y - hitsoundVolume.radius, hitsoundVolume.radius*2, hitsoundVolume.radius*2});
+  musicVolume.internalBox.SetBox({musicVolume.positions[0].x - musicVolume.radius, musicVolume.positions[0].y - musicVolume.radius, musicVolume.radius*2, musicVolume.radius*2});
+  masterVolume.internalBox.SetText("Master");
+  hitsoundVolume.internalBox.SetText("Hit");
+  musicVolume.internalBox.SetText("Music");
+  masterVolume.internalBox.SetFontSize(MenuFontSize(20));
+  hitsoundVolume.internalBox.SetFontSize(MenuFontSize(20));
+  musicVolume.internalBox.SetFontSize(MenuFontSize(20));
   Global.doingTimeConsumingOp = false;
   MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
   MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
@@ -77,13 +100,29 @@ void Game::init() {
 }
 void Game::update() {
 
-  if (IsKeyDown(Global.AUDIO_SETUP_KEY))
-    volume.update();
-  float lastVolume = Global.volume;
-  Global.volume = volume.location / 100.0f;
-  if (!AreSame(lastVolume, Global.volume)) {
-    // std::cout << "Volume: " << Global.volume << std::endl;
-    Global.volumeChanged = true;
+  if (IsKeyDown(Global.AUDIO_SETUP_KEY)) {
+    masterVolume.renderObject = true;
+    hitsoundVolume.renderObject = true;
+    musicVolume.renderObject = true;
+  } else {
+    masterVolume.renderObject = false;
+    hitsoundVolume.renderObject = false;
+    musicVolume.renderObject = false;
+  }
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
+  masterVolume.update();
+  hitsoundVolume.update();
+  musicVolume.update();
+  if (masterVolume.renderObject) {
+    bool changed = !AreSame((float)Global.masterVolume, masterVolume.sliderValue) ||
+                   !AreSame((float)Global.hitVolume, hitsoundVolume.sliderValue) ||
+                   !AreSame((float)Global.volume, musicVolume.sliderValue);
+    Global.masterVolume = masterVolume.sliderValue;
+    Global.hitVolume = hitsoundVolume.sliderValue;
+    Global.volume = musicVolume.sliderValue;
+    if (changed) Global.volumeChanged = true;
   }
 
   if (initializationStage == STATE_INITIALIZED) {
@@ -220,8 +259,11 @@ void Game::render() {
         Scale(20.05), Scale(2), WHITE);
     // Global.mutex.unlock();
   }
-  if (IsKeyDown(Global.AUDIO_SETUP_KEY))
-    volume.render();
+  if (IsKeyDown(Global.AUDIO_SETUP_KEY)) {
+    masterVolume.render();
+    musicVolume.render();
+    hitsoundVolume.render();
+  }
 }
 void Game::unload() {
   // MutexLock(SWITCHING_STATE);

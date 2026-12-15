@@ -65,6 +65,20 @@ void DrawCircleV(Vector2 Coords, float radius, Color color){
     //C2D_Flush();  //test
 }
 
+void DrawCircleLines(int centerX, int centerY, float radius, Color color){
+    const int segments = 32;
+    float lastX = centerX + radius;
+    float lastY = (float)centerY;
+    for (int i = 1; i <= segments; i++) {
+        float a = 6.28318530718f * (float)i / (float)segments;
+        float x = centerX + cosf(a) * radius;
+        float y = centerY + sinf(a) * radius;
+        DrawLineEx({lastX, lastY}, {x, y}, 1.0f, color);
+        lastX = x;
+        lastY = y;
+    }
+}
+
 void DrawLineEx(Vector2 start, Vector2 stop, float size, Color color){
 	C2D_DrawLine(start.x, start.y, C2D_Color32(color.r, color.g, color.b, color.a), stop.x, stop.y, C2D_Color32(color.r, color.g, color.b, color.a), size, 0.0f);
 	//C2D_Flush();  //test

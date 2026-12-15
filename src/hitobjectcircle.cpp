@@ -29,7 +29,7 @@ void Circle::update(){
         // Resets the combo if the circle was completely missed
         if(gm->clickCombo > 30){
             // If you already had a combo higher than 30, play a combo break sound
-            SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+            SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
             PlaySound(&gm->SoundFilesAll.data["combobreak"]);
         }
 
@@ -68,10 +68,10 @@ void Circle::render(){
         renderColor =  Fade(Color{255,200,235}, clampedFade);
     
     // Render all of the textures and the circle number
-    DrawTextureCenter(&gm->hitCircle, data.x, data.y, gm->circlesize/(float)gm->hitCircle.width, renderColor);
-    DrawCNumbersCenter(data.comboNumber, data.x, data.y, gm->circlesize/(float)Global.textureSize.comboNumber, Fade(WHITE,clampedFade));
-    DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, gm->circlesize/(float)gm->hitCircleOverlay.width , Fade(WHITE,clampedFade));
-    DrawTextureCenter(&gm->approachCircle, data.x, data.y, approachScale*(gm->circlesize/(float)gm->approachCircle.width) , renderColor);//renderColor);
+    DrawTextureCenter(&gm->hitCircle, data.x, data.y, (gm->circlesize/(float)gm->hitCircle.width) * Global.skinScale.hitcircle, renderColor);
+    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade));
+    DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, (gm->circlesize/(float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay , Fade(WHITE,clampedFade));
+    DrawTextureCenter(&gm->approachCircle, data.x, data.y, approachScale*(gm->circlesize/(float)gm->approachCircle.width) * Global.skinScale.approachcircle , renderColor);//renderColor);
 
 }
 
@@ -106,19 +106,19 @@ void Circle::dead_render(){
         renderColor =  Fade(Color{255,200,235}, clampedFade2);
 
     // Render the circle
-    DrawTextureCenter(&gm->hitCircle, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircle.width , renderColor);
-    DrawCNumbersCenter(data.comboNumber, data.x, data.y, gm->circlesize/(float)Global.textureSize.comboNumber, Fade(WHITE,clampedFade2));
-    DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircleOverlay.width , Fade(WHITE,clampedFade2));
+    DrawTextureCenter(&gm->hitCircle, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircle.width * Global.skinScale.hitcircle , renderColor);
+    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade2));
+    DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircleOverlay.width * Global.skinScale.hitcircleoverlay , Fade(WHITE,clampedFade2));
     
     // Render the points icons
     if(data.point == 0)
-        DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f * Global.skinScale.hit0 , Fade(WHITE,clampedFade));
     else if(data.point == 1)
-        DrawTextureCenter(&gm->hit50, data.x, data.y, (gm->circlesize/gm->hit50.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit50, data.x, data.y, (gm->circlesize/gm->hit50.width)*0.7f * Global.skinScale.hit50 , Fade(WHITE,clampedFade));
     else if(data.point == 2)
-        DrawTextureCenter(&gm->hit100, data.x, data.y, (gm->circlesize/gm->hit100.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit100, data.x, data.y, (gm->circlesize/gm->hit100.width)*0.7f * Global.skinScale.hit100 , Fade(WHITE,clampedFade));
     else if(data.point == 3 && Global.textureSize.render300)
-        DrawTextureCenter(&gm->hit300, data.x, data.y, (gm->circlesize/gm->hit300.width)*0.7f , Fade(WHITE,clampedFade));
+        DrawTextureCenter(&gm->hit300, data.x, data.y, (gm->circlesize/gm->hit300.width)*0.7f * Global.skinScale.hit300 , Fade(WHITE,clampedFade));
 }
 
 // Gives us just enough time to play the outro animation

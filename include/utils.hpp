@@ -102,9 +102,9 @@ struct TexturedVertex {
 
 void DrawTexturedTrianglesDepth(Texture2D*, const TexturedVertex*, int, Color);
 
-void DrawSpinnerMeter(Texture2D*, float);
+void DrawSpinnerMeter(Texture2D*, float, float scaleMul = 1.0f);
 
-void DrawSpinnerBack(Texture2D*, Color);
+void DrawSpinnerBack(Texture2D*, Color, float scaleMul = 1.0f);
 
 //Clip a number between two other numbers
 float clip( float, float, float);

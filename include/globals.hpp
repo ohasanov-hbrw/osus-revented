@@ -143,10 +143,11 @@ struct Globals {
     double avgSleepMs = 0.0;
     double avgFrameTimeMs = 0.0;
     // Music and Hitsound volume
+    double masterVolume = 1.0f;
     double volume = 1.0f;
     double hitVolume = 1.0f;
     // Target FPS and TPS
-    double FPS = 4.0f * 100.0f;
+    int FPS = 4 * 100;
     // An "n" second timer before the song even begins
     double startTime = -5000;
     // Some extra leninency that I am sure gonna calculate based on feeling
@@ -345,6 +346,36 @@ struct Globals {
     bool coloredSliders = true;
     bool flatSliders = false;
     float adaptiveRdpThreshold = 2000.0f;
+
+    bool sliderGradient = true;
+    float meshBorderPortion = 0.192f;
+    float meshOpacityEdge = 0.6f;
+    float meshOpacityCentre = 0.6f;
+    float meshShadowAlpha = 0.35f;
+
+    // Per element skin scale multipliers
+    struct SkinScale {
+        float hitcircle = 1.0f;
+        float hitcircleoverlay = 1.0f;
+        float approachcircle = 1.0f;
+        float reverseArrow = 1.0f;
+        float sliderb = 1.0f;
+        float sliderfollow = 1.0f;
+        float sliderScorePoint = 1.0f;
+        float hit0 = 1.0f;
+        float hit50 = 1.0f;
+        float hit100 = 1.0f;
+        float hit300 = 1.0f;
+        float spinnerBottom = 1.0f;
+        float spinnerTop = 1.0f;
+        float spinnerCircle = 1.0f;
+        float spinnerMetre = 1.0f;
+        float spinnerApproach = 1.0f;
+        float spinnerBack = 1.0f;
+        float numbers = 1.0f;
+        float cursor = 1.0f;
+    } skinScale;
+    
     // IDK honestly, this does something important
     Globals() = default;
     bool ScaleUpdated = true;

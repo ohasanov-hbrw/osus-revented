@@ -780,7 +780,7 @@ void Slider::update() {
     state = false;
   if (!state and !is_hit_at_first) {
     if (gm->clickCombo > 30) {
-      SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+      SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
       PlaySound(&gm->SoundFilesAll.data["combobreak"]);
     }
     gm->maxCombo = std::max(gm->maxCombo, gm->clickCombo);
@@ -871,7 +871,7 @@ void Slider::update() {
           } else {
             tickclicked[i] = 0;
             if (gm->clickCombo > 30) {
-              SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+              SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
               PlaySound(&gm->SoundFilesAll.data["combobreak"]);
             }
             gm->maxCombo = std::max(gm->maxCombo, gm->clickCombo);
@@ -916,7 +916,7 @@ void Slider::update() {
     SetSoundPan(&gm->SoundFilesAll.data[NormalFileName],
                 1 - (clip(renderPoints[calPos].x / 640.0, 0, 1)));
     SetSoundVolume(&gm->SoundFilesAll.data[NormalFileName],
-                   ((float)volume / 100.0f) * Global.hitVolume);
+                   (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
     PlaySound(&gm->SoundFilesAll.data[NormalFileName]);
 
     playtick = false;
@@ -959,7 +959,7 @@ void Slider::update() {
       } else {
         data.point = 0;
         if (gm->clickCombo > 30) {
-          SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+          SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
           PlaySound(&gm->SoundFilesAll.data["combobreak"]);
         }
         gm->maxCombo = std::max(gm->maxCombo, gm->clickCombo);
@@ -980,7 +980,7 @@ void Slider::update() {
         data.point = 3;
       if (data.point == 0) {
         if (gm->clickCombo > 30) {
-          SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+          SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
           PlaySound(&gm->SoundFilesAll.data["combobreak"]);
         }
         gm->maxCombo = std::max(gm->maxCombo, gm->clickCombo);
@@ -1039,7 +1039,7 @@ void Slider::update() {
           SetSoundPan(&gm->SoundFilesAll.data[sounds[i]],
                       1 - clip(renderPoints[calPos].x / 640.0, 0, 1));
           SetSoundVolume(&gm->SoundFilesAll.data[sounds[i]],
-                         ((float)volume / 100.0f) * Global.hitVolume);
+                         (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
           PlaySound(&gm->SoundFilesAll.data[sounds[i]]);
           // std::cout << sounds[0] << " played \n";
         } else if (gm->SoundFilesAll.data.count(sounds[i + 1]) == 1 and
@@ -1047,7 +1047,7 @@ void Slider::update() {
           SetSoundPan(&gm->SoundFilesAll.data[sounds[i + 1]],
                       1 - clip(renderPoints[calPos].x / 640.0, 0, 1));
           SetSoundVolume(&gm->SoundFilesAll.data[sounds[i + 1]],
-                         ((float)volume / 100.0f) * Global.hitVolume);
+                         (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
           PlaySound(&gm->SoundFilesAll.data[sounds[i + 1]]);
           // std::cout << sounds[1] << " played \n";
         }
@@ -1079,7 +1079,7 @@ void Slider::update() {
               SetSoundPan(&gm->SoundFilesAll.data[sounds[i]],
                           1 - clip(renderPoints[calPos].x / 640.0, 0, 1));
               SetSoundVolume(&gm->SoundFilesAll.data[sounds[i]],
-                             ((float)volume / 100.0f) * Global.hitVolume);
+                             (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
               PlaySound(&gm->SoundFilesAll.data[sounds[i]]);
               // std::cout << sounds[0] << " played \n";
             } else if (gm->SoundFilesAll.data.count(sounds[i + 1]) == 1 and
@@ -1087,7 +1087,7 @@ void Slider::update() {
               SetSoundPan(&gm->SoundFilesAll.data[sounds[i + 1]],
                           1 - clip(renderPoints[calPos].x / 640.0, 0, 1));
               SetSoundVolume(&gm->SoundFilesAll.data[sounds[i + 1]],
-                             ((float)volume / 100.0f) * Global.hitVolume);
+                             (Global.masterVolume * Global.hitVolume) * ((float)volume / 100.0f));
               PlaySound(&gm->SoundFilesAll.data[sounds[i + 1]]);
               // std::cout << sounds[1] << " played \n";
             }
@@ -1095,7 +1095,7 @@ void Slider::update() {
         } else {
           reverseclicked[curRepeat - 1] = 0;
           if (gm->clickCombo > 30) {
-            SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], 1.0f);
+            SetSoundVolume(&gm->SoundFilesAll.data["combobreak"], (Global.masterVolume * Global.hitVolume) * 1.0f);
             PlaySound(&gm->SoundFilesAll.data["combobreak"]);
           }
           gm->maxCombo = std::max(gm->maxCombo, gm->clickCombo);
@@ -1497,9 +1497,12 @@ void Slider::render() {
                   renderPoints[i].y < Global.sliderMaximumY) {
                 if (true) {
                   Color base = sliderBaseColour(data.colour);
-                  Color color = Color{(unsigned char)((float)base.r * 0.7f),
-                                      (unsigned char)((float)base.g * 0.7f),
-                                      (unsigned char)((float)base.b * 0.7f)};
+                  Color color = Color{(unsigned char)((float)base.r * 0.5f),
+                                      (unsigned char)((float)base.g * 0.5f),
+                                      (unsigned char)((float)base.b * 0.5f)};
+                  Color color2 = Color{(unsigned char)((float)base.r * 0.8f),
+                                      (unsigned char)((float)base.g * 0.8f),
+                                      (unsigned char)((float)base.b * 0.8f)};
 
                   Vector2 centerCoord = {
                       (renderPoints[i].x + 4 * Global.sliderTexSize - minX -
@@ -1520,7 +1523,7 @@ void Slider::render() {
                         centerCoord,
                         ((gm->circlesize / 2.0f) * 0.76) * Global.sliderTexSize,
                         Global.circleSector, DEPTH_MULT * 0.3f,
-                        Fade(color, 0.7f),
+                        Fade(color2, 0.7f),
                         Fade(color, 0.3f)); //{2, 0, 4, 128});
                   lastDrawnInnerCircle = std::max(i + gm->smallskip, 0);
                   if (lastDrawnInnerCircle >= (int)renderPoints.size() - 1) {
@@ -1549,7 +1552,7 @@ void Slider::render() {
                           ((gm->circlesize / 2.0f) * 0.76) *
                               Global.sliderTexSize,
                           Global.circleSector, DEPTH_MULT * 0.3f,
-                          Fade(color, 0.7f),
+                          Fade(color2, 0.7f),
                           Fade(color, 0.3f)); //{2, 0, 4, 128});
                   }
                 }
@@ -2057,7 +2060,7 @@ void Slider::render() {
     angle = getReverseArrowAngle(endIndex, dir);
     if (repeat && !(clampedBigFade < 0.7f))
       DrawTextureRotate(&gm->reverseArrow, renderPoints[endIndex].x,
-                        renderPoints[endIndex].y, (gm->circlesize / 128.0f),
+                        renderPoints[endIndex].y, (gm->circlesize / 128.0f) * Global.skinScale.reverseArrow,
                         angle, Fade(WHITE, clampedFade));
 
     endIndex = (curRepeat % 2 == 0) ? 0 : (int)renderPoints.size() - 1;
@@ -2072,7 +2075,7 @@ void Slider::render() {
       renderColor = Fade(Color{255, 255, 255}, clampedFade);
     if (repeat2 && position > 0 && !(clampedBigFade < 0.7f))
       DrawTextureRotate(&gm->reverseArrow, renderPoints[endIndex].x,
-                        renderPoints[endIndex].y, (gm->circlesize / 128.0f),
+                        renderPoints[endIndex].y, (gm->circlesize / 128.0f) * Global.skinScale.reverseArrow,
                         angle, Fade(WHITE, clampedFade));
   }
 
@@ -2112,7 +2115,7 @@ void Slider::render() {
         Vector2 pos = renderPoints[(int)absolutePosition];
         DrawTextureCenter(
             &gm->sliderscorepoint, pos.x, pos.y,
-            (gm->circlesize / gm->sliderscorepoint.width) / 3.5f,
+            (gm->circlesize / gm->sliderscorepoint.width) / 3.5f * Global.skinScale.sliderScorePoint,
             Fade(WHITE, clip((((10 - (float)ticksrendered) / 10)), 0, 1)));
         ticksrendered++;
       }
@@ -2138,13 +2141,13 @@ void Slider::render() {
 
     DrawTextureRotate(&gm->sliderb, texturePositionSmooth.x,
                       texturePositionSmooth.y,
-                      (gm->circlesize / gm->sliderb.width) * 1.3f, angle,
+                      (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, angle,
                       Fade(renderColor, clampedFade));
     if (followAnim > 0.001f)
       DrawTextureRotate(&gm->sliderfollow, texturePositionSmooth.x,
                         texturePositionSmooth.y,
                         (gm->circlesize / gm->sliderfollow.width) * 2.0f *
-                            (0.7f + 0.3f * followAnim),
+                            (0.7f + 0.3f * followAnim) * Global.skinScale.sliderfollow,
                         angle, Fade(WHITE, clampedFade * followAnim));
   }
 
@@ -2157,16 +2160,16 @@ void Slider::render() {
 
   if (state) {
     DrawTextureCenter(&gm->hitCircle, data.x, data.y,
-                      gm->circlesize / (float)gm->hitCircle.width, renderColor);
+                      (gm->circlesize / (float)gm->hitCircle.width) * Global.skinScale.hitcircle, renderColor);
     DrawCNumbersCenter(data.comboNumber, data.x, data.y,
-                       gm->circlesize / (float)Global.textureSize.comboNumber,
+                       (gm->circlesize / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers,
                        Fade(WHITE, clampedFade));
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y,
-                      gm->circlesize / (float)gm->hitCircleOverlay.width,
+                      (gm->circlesize / (float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay,
                       Fade(WHITE, clampedFade));
     DrawTextureCenter(&gm->approachCircle, data.x, data.y,
                       approachScale *
-                          (gm->circlesize / (float)gm->approachCircle.width),
+                          (gm->circlesize / (float)gm->approachCircle.width) * Global.skinScale.approachcircle,
                       renderColor);
 
   } else if (data.time + gm->gameFile.fade_in / 1.0f >
@@ -2203,14 +2206,14 @@ void Slider::render() {
       renderColor = Fade(Color{255, 255, 255}, clampedFade2);
     DrawTextureCenter(&gm->hitCircle, data.x, data.y,
                       clip(scale, 1, 2) * gm->circlesize /
-                          (float)gm->hitCircle.width,
+                          (float)gm->hitCircle.width * Global.skinScale.hitcircle,
                       renderColor);
     DrawCNumbersCenter(data.comboNumber, data.x, data.y,
-                       gm->circlesize / (float)Global.textureSize.comboNumber,
+                       (gm->circlesize / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers,
                        Fade(WHITE, clampedFade2));
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y,
                       clip(scale, 1, 2) * gm->circlesize /
-                          (float)gm->hitCircleOverlay.width,
+                          (float)gm->hitCircleOverlay.width * Global.skinScale.hitcircleoverlay,
                       Fade(WHITE, clampedFade2));
   }
   /*if(changeTex == true)
@@ -2274,32 +2277,32 @@ void Slider::dead_render() {
       else
         renderColor = Fade(Color{255, 255, 255}, clampedFade2);
       DrawTextureRotate(
-          &gm->sliderb, x, y, (gm->circlesize / gm->sliderb.width) * 1.3f, 0,
+          &gm->sliderb, x, y, (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, 0,
           Fade(renderColor, Global.snakeOut
                                 ? clampedFade3
                                 : clampedFade2)); // need to save angle, TODO
       if (followAnim > 0.001f) {
         DrawTextureRotate(&gm->sliderfollow, x, y,
                           (gm->circlesize / gm->sliderfollow.width) * 2.0f *
-                              (0.7f + 0.3f * followAnim),
+                              (0.7f + 0.3f * followAnim) * Global.skinScale.sliderfollow,
                           0, Fade(WHITE, clampedFade2 * followAnim));
       }
 
       if (data.point == 0)
         DrawTextureCenter(&gm->hit0, x, y,
-                          (gm->circlesize / gm->hit0.width) * 0.5f,
+                          (gm->circlesize / gm->hit0.width) * 0.5f * Global.skinScale.hit0,
                           Fade(WHITE, clampedFade));
       else if (data.point == 1)
         DrawTextureCenter(&gm->hit50, x, y,
-                          (gm->circlesize / gm->hit50.width) * 0.5f,
+                          (gm->circlesize / gm->hit50.width) * 0.5f * Global.skinScale.hit50,
                           Fade(WHITE, clampedFade));
       else if (data.point == 2)
         DrawTextureCenter(&gm->hit100, x, y,
-                          (gm->circlesize / gm->hit100.width) * 0.5f,
+                          (gm->circlesize / gm->hit100.width) * 0.5f * Global.skinScale.hit100,
                           Fade(WHITE, clampedFade));
       else if (data.point == 3 && Global.textureSize.render300)
         DrawTextureCenter(&gm->hit300, x, y,
-                          (gm->circlesize / gm->hit300.width) * 0.5f,
+                          (gm->circlesize / gm->hit300.width) * 0.5f * Global.skinScale.hit300,
                           Fade(WHITE, clampedFade));
     }
   } else if (data.textureReady and data.textureLoaded) {
@@ -2401,31 +2404,31 @@ void Slider::dead_render() {
     scale*gm->circlesize/gm->selectCircle.width*(gm->selectCircle.width/128.0f)
     , renderColor);*/
     DrawTextureRotate(&gm->sliderb, x, y,
-                      (gm->circlesize / gm->sliderb.width) * 1.3f, 0,
+                      (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, 0,
                       Fade(renderColor, clampedFade2)); // need to save angle
 
     if (followAnim > 0.001f) {
       DrawTextureRotate(&gm->sliderfollow, x, y,
                         (gm->circlesize / gm->sliderfollow.width) * 2.0f *
-                            (0.7f + 0.3f * followAnim),
+                            (0.7f + 0.3f * followAnim) * Global.skinScale.sliderfollow,
                         0, Fade(WHITE, clampedFade2 * followAnim));
     }
 
     if (data.point == 0)
       DrawTextureCenter(&gm->hit0, x, y,
-                        (gm->circlesize / gm->hit0.width) * 0.5f,
+                        (gm->circlesize / gm->hit0.width) * 0.5f * Global.skinScale.hit0,
                         Fade(WHITE, clampedFade));
     else if (data.point == 1)
       DrawTextureCenter(&gm->hit50, x, y,
-                        (gm->circlesize / gm->hit50.width) * 0.5f,
+                        (gm->circlesize / gm->hit50.width) * 0.5f * Global.skinScale.hit50,
                         Fade(WHITE, clampedFade));
     else if (data.point == 2)
       DrawTextureCenter(&gm->hit100, x, y,
-                        (gm->circlesize / gm->hit100.width) * 0.5f,
+                        (gm->circlesize / gm->hit100.width) * 0.5f * Global.skinScale.hit100,
                         Fade(WHITE, clampedFade));
     else if (data.point == 3 && Global.textureSize.render300)
       DrawTextureCenter(&gm->hit300, x, y,
-                        (gm->circlesize / gm->hit300.width) * 0.5f,
+                        (gm->circlesize / gm->hit300.width) * 0.5f * Global.skinScale.hit300,
                         Fade(WHITE, clampedFade));
   }
 }

@@ -205,9 +205,86 @@ private:
   Button close;
   TextBoxSmart leftSideBox;
   std::string leftSideFormatted = "";
+  std::string statusText = "";
 
 public:
   SettingsMenu();
+  void init() override;
+  void render() override;
+  void update() override;
+  void unload() override;
+  void textureOps() override;
+};
+
+class SkinScaleMenu : public State {
+private:
+  Button back;
+  Button reset;
+  Button pageButtons[3];
+  int previewPage = 0;
+  ClickableObject topBar;
+  ClickableObject bottomCard;
+  TextBox title;
+  TextBox description;
+  struct Row {
+    std::string name;
+    std::string keyLabel;
+    float *value = nullptr;
+    Button minus;
+    Button plus;
+    Button resetOne;
+  };
+  std::vector<Row> rows;
+  int scroll = 0;
+  int maxScroll = 0;
+  void layoutRows();
+public:
+  SkinScaleMenu();
+  void init() override;
+  void render() override;
+  void update() override;
+  void unload() override;
+  void textureOps() override;
+};
+
+class GeneralSettingsMenu : public State {
+private:
+  Button back;
+  ClickableObject topBar;
+  ClickableObject bottomCard;
+  TextBox title;
+  TextBox description;
+  int category = 1;
+  enum SETTINGS_TYPE{
+    SET_INT = 0,
+    SET_DOUBLE,
+    SET_FLOAT,
+    SET_UNKWN
+  };
+  struct ToggleRow {
+    std::string label;
+    std::string explanation;
+    bool *value = nullptr;
+    Button toggle;
+  };
+  struct ValueRow {
+    std::string label;
+    std::string explanation;
+    void *value = nullptr; // ooo dumbfuckeryyyy
+    SETTINGS_TYPE type = SET_UNKWN;
+    float step = 0.01f;
+    float minV = 0.0f;
+    float maxV = 1.0f;
+    Button minus;
+    Button plus;
+  };
+  std::vector<ToggleRow> toggles;
+  std::vector<ValueRow> values;
+  int scroll = 0;
+  int maxScroll = 0;
+  void layoutRows();
+public:
+  GeneralSettingsMenu(int category = 1);
   void init() override;
   void render() override;
   void update() override;
@@ -249,7 +326,9 @@ private:
   Button wip;
   Button wip2;
   Button load;
-  TestSlider volume;
+  CircularSliderElement masterVolume;
+  CircularSliderElement musicVolume;
+  CircularSliderElement hitsoundVolume;
   Popup popup;
   Popup confirmPopup;
   bool dialogInputGuard = false;
@@ -327,7 +406,9 @@ public:
 
 class Game : public State {
 private:
-  TestSlider volume;
+  CircularSliderElement masterVolume;
+  CircularSliderElement musicVolume;
+  CircularSliderElement hitsoundVolume;
 
 public:
   Game();

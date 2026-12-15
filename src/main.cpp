@@ -104,7 +104,7 @@ void RenderLoop(void *){
     
 
     Global.globalstart = std::chrono::steady_clock::now();
-    Global.avgFPS = Global.FPS;
+    Global.avgFPS = (double)Global.FPS;
     Global.avgHZ = 1000;
     Global.avgSleepMs = 0.0;
     Global.avgFrameTimeMs = 0.0;
@@ -337,12 +337,12 @@ void RenderLoop(void *){
         #ifndef THREEDS_BUILD
             if(VSYNC == 0){
                 std::chrono::duration<double, std::milli> sleepTime {std::chrono::steady_clock::now() - t1};
-                unsigned int sleepTimeInt = (unsigned int)(std::max(0.0, (1000.0/Global.FPS) - (sleepTime.count())) * 900.0);
+                unsigned int sleepTimeInt = (unsigned int)(std::max(0.0, (1000.0/(double)Global.FPS) - (sleepTime.count())) * 900.0);
                 // Reduce the amount of spinlocks
                 if(!dumbsleep)
                     SleepInUs(sleepTimeInt);
                 // Spinlock.
-                while(getGlobalTimer() - last < 1000.0/Global.FPS and getGlobalTimer() - last >= 0)
+                while(getGlobalTimer() - last < 1000.0/(double)Global.FPS and getGlobalTimer() - last >= 0)
                     continue;
             }
         #endif

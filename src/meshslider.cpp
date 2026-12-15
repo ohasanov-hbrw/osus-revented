@@ -85,15 +85,20 @@
 const int LUT_SIZE = 128;
 const int LUT_ROWS = 8;
 const size_t MAX_LUTS = 24; // distinct combo colours kept alive
-const float BORDER_PORTION = 0.192f;
+const float BORDER_PORTION_DEFAULT = 0.192f;
 #ifdef THREEDS_BUILD
 const float AA_PORTION = 0.06f;
 #else
 const float AA_PORTION = 0.02f;
 #endif
-const float OPACITY_AT_EDGE = 0.6f;
-const float OPACITY_AT_CENTRE = 0.6f;
-const float SHADOW_ALPHA = 0.35f;
+const float OPACITY_AT_EDGE_DEFAULT = 0.6f;
+const float OPACITY_AT_CENTRE_DEFAULT = 0.6f;
+const float SHADOW_ALPHA_DEFAULT = 0.35f;
+
+inline float MeshBorderPortion() { return std::clamp(Global.meshBorderPortion, 0.01f, 0.45f); }
+inline float MeshOpacityEdge() { return std::clamp(Global.meshOpacityEdge, 0.0f, 1.0f); }
+inline float MeshOpacityCentre() { return std::clamp(Global.meshOpacityCentre, 0.0f, 1.0f); }
+inline float MeshShadowAlpha() { return std::clamp(Global.meshShadowAlpha, 0.0f, 1.0f); }
 
 // Geometry quality is derived from the ON-SCREEN radius so we never spend
 // triangles that are smaller than a fraction of a pixel (3DS: ~10 segments per
@@ -157,9 +162,9 @@ Vector2 scaleVector(Vector2 v, float s) { return {v.x * s, v.y * s}; }
 Color gradientAt(float position, const Color &accent) {
   if (position >= AA_PORTION) {
     float gradient = clipFloat(
-        (position - BORDER_PORTION) / (1.0f - BORDER_PORTION), 0.0f, 1.0f);
+        (position - MeshBorderPortion()) / (1.0f - MeshBorderPortion()), 0.0f, 1.0f);
     float bodyAlpha =
-        OPACITY_AT_EDGE - (OPACITY_AT_EDGE - OPACITY_AT_CENTRE) * gradient;
+        MeshOpacityEdge() - (MeshOpacityEdge() - MeshOpacityCentre()) * gradient;
     float bright = 0.5f;
     if (!Global.flatSliders)
       bright = 0.5f + 0.5f * smoothstep(gradient); // rim -> centre: accent/2 -> accent
@@ -168,8 +173,8 @@ Color gradientAt(float position, const Color &accent) {
               static_cast<unsigned char>(accent.g * bright),
               static_cast<unsigned char>(accent.b * bright), 255},
         clipFloat(bodyAlpha, 0.0f, 1.0f));
-    const float innerStart = BORDER_PORTION - AA_PORTION * 0.5f;
-    const float innerEnd = BORDER_PORTION + AA_PORTION * 0.5f;
+    float innerStart = MeshBorderPortion() - AA_PORTION * 0.5f;
+    float innerEnd = MeshBorderPortion() + AA_PORTION * 0.5f;
 
     if (position <= innerStart) {
       return WHITE;
@@ -192,9 +197,9 @@ Color gradientAt(float position, const Color &accent) {
   float whiteA = clipFloat(position / AA_PORTION, 0.0f, 1.0f);
   float shadowA;
   if (position >= 0.0f)
-    shadowA = SHADOW_ALPHA * (1.0f - whiteA);
+    shadowA = MeshShadowAlpha() * (1.0f - whiteA);
   else
-    shadowA = SHADOW_ALPHA * (1.0f - smoothstep(-position / shadowDepth));
+    shadowA = MeshShadowAlpha() * (1.0f - smoothstep(-position / shadowDepth));
 
   float outA = whiteA + shadowA * (1.0f - whiteA);
   Color out = {0, 0, 0, static_cast<unsigned char>(outA * 255.0f)};

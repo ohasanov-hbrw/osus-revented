@@ -144,6 +144,10 @@ void PlayMenu::init() {
   musicVolume.radius = 45;
   musicVolume.positions.push_back({leftMostX + musicVolume.radius + 10, 380});
 
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
+
   menu.elements[3].get()->text = "Select";
   menu.elements[4].get()->text = "Back";
   dynamic_cast<ClickableObject *>(menu.elements[3].get())->staticobject = false;
@@ -193,6 +197,8 @@ void PlayMenu::init() {
       {masterVolume.positions[0].x - masterVolume.radius,
        masterVolume.positions[0].y - masterVolume.radius,
        masterVolume.radius * 2, masterVolume.radius * 2});
+  masterVolume.internalBox.SetText("Master");
+  masterVolume.internalBox.SetFontSize(MenuFontSize(20));
   hitsoundVolume.init();
   hitsoundVolume.internalBox.SetBox(
       {hitsoundVolume.positions[0].x - hitsoundVolume.radius,
@@ -204,10 +210,10 @@ void PlayMenu::init() {
        musicVolume.positions[0].y - musicVolume.radius, musicVolume.radius * 2,
        musicVolume.radius * 2});
 
-  hitsoundVolume.internalBox.SetText("Hit\nVolume");
-  musicVolume.internalBox.SetText("Music\nVolume");
-  hitsoundVolume.internalBox.SetFontSize(15.05);
-  musicVolume.internalBox.SetFontSize(15.05);
+  hitsoundVolume.internalBox.SetText("Hit");
+  musicVolume.internalBox.SetText("Music");
+  hitsoundVolume.internalBox.SetFontSize(MenuFontSize(20));
+  musicVolume.internalBox.SetFontSize(MenuFontSize(20));
   leftSideBox.SetText(leftSideFormatted);
   leftSideBox.SetFontSize(MenuFontSize(20));
   leftSideBox.SetSpacing(2);
@@ -397,9 +403,21 @@ void PlayMenu::update() {
     hitsoundVolume.renderObject = false;
     musicVolume.renderObject = false;
   }
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
   masterVolume.update();
   hitsoundVolume.update();
   musicVolume.update();
+  if (masterVolume.renderObject) {
+    bool changed = !AreSame((float)Global.masterVolume, masterVolume.sliderValue) ||
+                   !AreSame((float)Global.hitVolume, hitsoundVolume.sliderValue) ||
+                   !AreSame((float)Global.volume, musicVolume.sliderValue);
+    Global.masterVolume = masterVolume.sliderValue;
+    Global.hitVolume = hitsoundVolume.sliderValue;
+    Global.volume = musicVolume.sliderValue;
+    if (changed) Global.volumeChanged = true;
+  }
 
   // dir_list.update();
   // select.update();

@@ -118,6 +118,8 @@ void TextBox::render() {
 void TextBox::init() {
     rendertext = text;
     maxlength = rendertext.length();
+    counter = -100.0f;
+    renderpos = -1;
     while(true){
         if(maxlength <= 0)
             break;

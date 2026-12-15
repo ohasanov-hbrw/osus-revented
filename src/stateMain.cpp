@@ -27,7 +27,7 @@ MainMenu::MainMenu() {
   wip = Button({500, 340}, {220, 40}, {255, 135, 198, 0}, "  Load Database", BLACK, 20);
   wip2 = Button({500, 300}, {120, 40}, {255, 135, 198, 0}, "Settings", BLACK, 20);
   load = Button({390, 420}, {120, 60}, {255, 135, 198, 255}, "Load", BLACK, 20);
-  volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+  // volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
   popup =
       Popup({320, 240}, {300, 120}, GRAY, "Test Popup", WHITE, 20, 1 << 0, -1);
   confirmPopup =
@@ -55,7 +55,30 @@ void MainMenu::init() {
   Global.LastFrameTime = getGlobalTimer();
   Global.FrameTime = 0.5;
   Global.useAuto = false;
-  volume.location = Global.volume * 100.0f;
+  // volume.location = Global.volume * 100.0f; // old volume slider
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  masterVolume.baseColor = {64, 48, 64, 192};
+  masterVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  hitsoundVolume.baseColor = {64, 48, 64, 192};
+  hitsoundVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  musicVolume.baseColor = {64, 48, 64, 192};
+  musicVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
+  masterVolume.radius = 55; masterVolume.positions = {{leftMostX + 65, 240}};
+  hitsoundVolume.radius = 40; hitsoundVolume.positions = {{leftMostX + 55, 120}};
+  musicVolume.radius = 40; musicVolume.positions = {{leftMostX + 55, 360}};
+  masterVolume.init(); hitsoundVolume.init(); musicVolume.init();
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
+  masterVolume.internalBox.SetBox({masterVolume.positions[0].x - masterVolume.radius, masterVolume.positions[0].y - masterVolume.radius, masterVolume.radius*2, masterVolume.radius*2});
+  hitsoundVolume.internalBox.SetBox({hitsoundVolume.positions[0].x - hitsoundVolume.radius, hitsoundVolume.positions[0].y - hitsoundVolume.radius, hitsoundVolume.radius*2, hitsoundVolume.radius*2});
+  musicVolume.internalBox.SetBox({musicVolume.positions[0].x - musicVolume.radius, musicVolume.positions[0].y - musicVolume.radius, musicVolume.radius*2, musicVolume.radius*2});
+  masterVolume.internalBox.SetText("Master");
+  hitsoundVolume.internalBox.SetText("Hit");
+  musicVolume.internalBox.SetText("Music");
+  masterVolume.internalBox.SetFontSize(MenuFontSize(20));
+  hitsoundVolume.internalBox.SetFontSize(MenuFontSize(20));
+  musicVolume.internalBox.SetFontSize(MenuFontSize(20));
   setlocale(LC_ALL, "en_US.utf8");
 
   ErrorMessage tempMsg;
@@ -74,7 +97,7 @@ void MainMenu::init() {
     wip2 = Button({500, 300}, {120, 40}, {255, 135, 198, 0}, "Settings", BLACK, 20);
     load =
         Button({390, 420}, {120, 60}, {255, 135, 198, 255}, "Load", BLACK, 20);
-    volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+    // volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
     popup = Popup({320, 240}, {300, 120}, GRAY, tempMsg.message.c_str(), WHITE,
                   20, 1 << 0, -1);
   } else if (animation == 1) {
@@ -84,7 +107,7 @@ void MainMenu::init() {
     wip2 = Button({540, 290}, {120, 40}, {100, 60, 80, 255}, "Settings", BLACK, 20);
     load =
         Button({320, 240}, {120, 60}, {200, 100, 160, 255}, "Load", BLACK, 20);
-    volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+    // volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
     popup = Popup({320, 240}, {300, 120}, GRAY, tempMsg.message.c_str(), WHITE,
                   20, 1 << 0, -1);
     logo = ImageObject({320, 200}, {400, 400}, WHITE, 1, 0, &Global.OsusLogo);
@@ -96,7 +119,7 @@ void MainMenu::init() {
     wip = Button({0, 290}, {220, 40}, {150, 80, 120, 255}, "  Load Database", BLACK, 20);
     wip2 = Button({0, 290}, {120, 40}, {100, 60, 80, 255}, "Settings", BLACK, 20);
     load = Button({0, 240}, {120, 60}, {200, 100, 160, 255}, "Load", BLACK, 20);
-    volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+    // volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
     popup = Popup({320, 240}, {300, 120}, GRAY, tempMsg.message.c_str(), WHITE,
                   20, 1 << 0, -1);
     logo = ImageObject({0, 240}, {400, 400}, WHITE, 0, 0, &Global.OsusLogo);
@@ -109,7 +132,7 @@ void MainMenu::init() {
     wip2 = Button({540, 290}, {160, 40}, {100, 60, 80, 255}, "Settings", BLACK, 20);
     load =
         Button({540, 240}, {160, 60}, {200, 100, 160, 255}, "Load", BLACK, 20);
-    volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE);
+    // volume = TestSlider({320, 240}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
     popup = Popup({320, 240}, {300, 120}, GRAY, tempMsg.message.c_str(), WHITE,
                   20, 1 << 0, -1);
     logo = ImageObject({160, 240}, {300, 300}, WHITE, 0, 0, &Global.OsusLogo);
@@ -563,13 +586,29 @@ void MainMenu::update() {
     return;
   }
 
-  if (IsKeyDown(Global.AUDIO_SETUP_KEY))
-    volume.update();
-  float lastVolume = Global.volume;
-  Global.volume = volume.location / 100.0f;
-  if (!AreSame(lastVolume, Global.volume)) {
-    // std::cout << "Volume: " << Global.volume << std::endl;
-    Global.volumeChanged = true;
+  if (IsKeyDown(Global.AUDIO_SETUP_KEY)) {
+    masterVolume.renderObject = true;
+    hitsoundVolume.renderObject = true;
+    musicVolume.renderObject = true;
+  } else {
+    masterVolume.renderObject = false;
+    hitsoundVolume.renderObject = false;
+    musicVolume.renderObject = false;
+  }
+  masterVolume.sliderValue = (float)Global.masterVolume;
+  hitsoundVolume.sliderValue = (float)Global.hitVolume;
+  musicVolume.sliderValue = (float)Global.volume;
+  masterVolume.update();
+  hitsoundVolume.update();
+  musicVolume.update();
+  if (masterVolume.renderObject) {
+    bool changed = !AreSame((float)Global.masterVolume, masterVolume.sliderValue) ||
+                   !AreSame((float)Global.hitVolume, hitsoundVolume.sliderValue) ||
+                   !AreSame((float)Global.volume, musicVolume.sliderValue);
+    Global.masterVolume = masterVolume.sliderValue;
+    Global.hitVolume = hitsoundVolume.sliderValue;
+    Global.volume = musicVolume.sliderValue;
+    if (changed) Global.volumeChanged = true;
   }
   // MutexUnlock(SWITCHING_STATE);
   // MutexUnlock(ACCESSING_OBJECTS);
@@ -590,8 +629,11 @@ void MainMenu::render() {
 
   load.render();
 
-  if (IsKeyDown(Global.AUDIO_SETUP_KEY))
-    volume.render();
+  if (IsKeyDown(Global.AUDIO_SETUP_KEY)) {
+    masterVolume.render();
+    musicVolume.render();
+    hitsoundVolume.render();
+  }
 
   // DrawTextureCenter(&Global.OsusLogo, 320, 200, 400.0 /
   // (float)Global.OsusLogo.width, WHITE);
