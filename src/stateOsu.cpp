@@ -77,9 +77,9 @@ void Game::init() {
   hitsoundVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
   musicVolume.baseColor = {64, 48, 64, 192};
   musicVolume.sliderColor = {0xAA, 0x00, 0xAA, 192};
-  masterVolume.radius = 55; masterVolume.positions = {{leftMostX + 65, 240}};
-  hitsoundVolume.radius = 40; hitsoundVolume.positions = {{leftMostX + 55, 120}};
-  musicVolume.radius = 40; musicVolume.positions = {{leftMostX + 55, 360}};
+  masterVolume.radius = 67; masterVolume.positions = {{leftMostX + masterVolume.radius + 10, 240}};
+  hitsoundVolume.radius = 45; hitsoundVolume.positions = {{leftMostX + hitsoundVolume.radius + 10, 100}};
+  musicVolume.radius = 45; musicVolume.positions = {{leftMostX + musicVolume.radius + 10, 380}};
   masterVolume.init(); hitsoundVolume.init(); musicVolume.init();
   masterVolume.sliderValue = (float)Global.masterVolume;
   hitsoundVolume.sliderValue = (float)Global.hitVolume;
@@ -135,6 +135,24 @@ void Game::update() {
       Global.CurrentState->initializationStage = STATE_FORCED_EXIT;
     }
     MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+    if(Global.ScaleUpdated){
+      float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+    masterVolume.positions[0] = {leftMostX + masterVolume.radius + 10, 240};
+    masterVolume.internalBox.SetBox(
+        {masterVolume.positions[0].x - masterVolume.radius,
+         masterVolume.positions[0].y - masterVolume.radius,
+         masterVolume.radius * 2, masterVolume.radius * 2});
+    hitsoundVolume.positions[0] = {leftMostX + hitsoundVolume.radius + 10, 100};
+    hitsoundVolume.internalBox.SetBox(
+        {hitsoundVolume.positions[0].x - hitsoundVolume.radius,
+         hitsoundVolume.positions[0].y - hitsoundVolume.radius,
+         hitsoundVolume.radius * 2, hitsoundVolume.radius * 2});
+    musicVolume.positions[0] = {leftMostX + musicVolume.radius + 10, 380};
+    musicVolume.internalBox.SetBox(
+        {musicVolume.positions[0].x - musicVolume.radius,
+         musicVolume.positions[0].y - musicVolume.radius,
+         musicVolume.radius * 2, musicVolume.radius * 2});
+    }
     Global.gameManager->run();
     MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   } else {

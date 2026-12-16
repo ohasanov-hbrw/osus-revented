@@ -276,6 +276,5 @@ void SettingsMenu::unload() {
   menu.deinit();
   leftSideFormatted.clear();
 }
-
 // only this function can convert images to textures
 void SettingsMenu::textureOps() {}

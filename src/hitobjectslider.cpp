@@ -804,7 +804,7 @@ void Slider::update() {
     if (CheckCollisionPointCircle(
             Global.MousePosition,
             Vector2{renderPoints[calPos].x, renderPoints[calPos].y},
-            gm->circlesize))
+            gm->circlesize * 1.2))
       inSlider = true;
     else
       inSlider = false;

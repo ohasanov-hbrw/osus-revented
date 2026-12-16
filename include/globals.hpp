@@ -219,7 +219,7 @@ struct Globals {
     // Number of trailing objects behind the Mouse
     int MouseBlur = 20;
     // Offset between the number textures of a skin
-    int skinNumberOverlap = 18;
+    
     // Define some commonly used keys 
     #ifdef THREEDS_BUILD
         int AUDIO_SETUP_KEY = KEY_SELECT;
@@ -374,6 +374,8 @@ struct Globals {
         float spinnerBack = 1.0f;
         float numbers = 1.0f;
         float cursor = 1.0f;
+        float spinnerMeterOffset = 0.0f;
+        float skinNumberOverlap = 18;
     } skinScale;
     
     // IDK honestly, this does something important

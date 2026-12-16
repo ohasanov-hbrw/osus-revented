@@ -10,6 +10,7 @@
 
 class Slider : public HitObject{
     public:
+        friend class SkinScaleMenu;
         Slider(HitObjectData data);
 
         void init() override; 

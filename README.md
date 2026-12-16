@@ -94,10 +94,10 @@ When you encounter a bug, or see something missing, just report it using the "Is
 - [x] Menu rewrite (most work done)
 - [ ] Error management
 - [x] Check-stresstest the zip library
-- [ ] Skin customization with an options menu
+- [x] Skin customization with an options menu
 - [x] Parse beatmaps and cache them
 - [x] Enable offscreen MSAA for better looking sliders
-- [ ] Add an options menu with the option to select opengl version
+- [x] Add an options menu ~~with the option to select opengl version~~
 - [ ] Add modifiers like hidden to the game
 - [ ] Add the game mode taiko!
 - [ ] Fix the spinners
@@ -111,7 +111,7 @@ When you encounter a bug, or see something missing, just report it using the "Is
 - [x] Stacked objects should be offset from another
 - [x] Add animated combo counter
 - [ ] Add the flakes~
-- [ ] Add volume control
+- [x] Add volume control
 - [x] Add modern renderer for sliders
 - [x] Add snake in and snake out for sliders
 - [ ] Add changeble resolution for modern sliders

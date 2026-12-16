@@ -11,6 +11,8 @@
 #include <globals.hpp>
 #include <list>
 
+class Slider;
+
 enum INITSTATE {
   STATE_FORCED_EXIT = 4,
   STATE_UNLOAD = 3,
@@ -230,6 +232,9 @@ private:
     std::string name;
     std::string keyLabel;
     float *value = nullptr;
+    float step = 0.01f;
+    float minV = 0.05f;
+    float maxV = 5.f;
     Button minus;
     Button plus;
     Button resetOne;
@@ -237,7 +242,17 @@ private:
   std::vector<Row> rows;
   int scroll = 0;
   int maxScroll = 0;
+
+  // Preview animation state (resources owned by file-scope preview state).
+  double previewAnimTime = 0.0;
+  int previewHitStage = 0;      // 0=0,1=50,2=100,3=300 loop
+  double previewHitTimer = 0.0; // time since last "click"
+  float previewSpinnerAngle = 0.0f;
+  float previewSpinnerAccum = 0.0f;
+
   void layoutRows();
+  void ensurePreviewSlider();
+  void updatePreviewSliderAnim();
 public:
   SkinScaleMenu();
   void init() override;

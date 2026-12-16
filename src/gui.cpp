@@ -93,11 +93,15 @@ TextBox::TextBox(Vector2 position, Vector2 size, Color color, std::string text, 
 
 void TextBox::render() {
     Vector2 TextBoxSize = MeasureTextEx(&Global.DefaultFont, rendertext.c_str(), textsize, 2);
-    Vector2 TextBoxLocation = GetRaylibOrigin({GetCenter(this->getRect()).x, GetCenter(this->getRect()).y, TextBoxSize.x, TextBoxSize.y});\
+    Vector2 TextBoxLocation = GetRaylibOrigin({GetCenter(this->getRect()).x, GetCenter(this->getRect()).y, TextBoxSize.x, TextBoxSize.y});
     if (focused) {
         DrawRectangleRec(ScaleRect(this->getRect()), textcolor);
-        if(renderpos > -1)
+        
+        if(renderpos > -1){
+            TextBoxSize = MeasureTextEx(&Global.DefaultFont, subtext.c_str(), textsize, 2);
+            TextBoxLocation = GetRaylibOrigin({GetCenter(this->getRect()).x, GetCenter(this->getRect()).y, TextBoxSize.x, TextBoxSize.y});
             DrawTextEx(&Global.DefaultFont, subtext.c_str(), Vector2{static_cast<float>((int)ScaleCordX(TextBoxLocation.x)), static_cast<float>((int)ScaleCordY(TextBoxLocation.y))}, Scale(textsize),  Scale(2), this->color);
+        }
         else
             DrawTextEx(&Global.DefaultFont, rendertext.c_str(), Vector2{static_cast<float>((int)ScaleCordX(TextBoxLocation.x)), static_cast<float>((int)ScaleCordY(TextBoxLocation.y))}, Scale(textsize),  Scale(2), this->color);
     }

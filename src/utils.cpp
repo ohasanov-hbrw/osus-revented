@@ -401,10 +401,10 @@ void DrawCNumbersCenter(int n, float x, float y, float s, Color color) {
     n = 0;
     digits = 1;
   }
-  int i = (digits - 1) * Global.skinNumberOverlap;
+  int i = (digits - 1) * (int)Global.skinScale.skinNumberOverlap;
   for (int k = 0; k < digits; k++) {
     DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x - (float)i * s + k * Global.skinNumberOverlap * s * 2,
+                      x - (float)i * s + k * Global.skinScale.skinNumberOverlap * s * 2,
                       y, s, color);
   }
 }
@@ -422,7 +422,7 @@ std::string getSampleSetFromInt(int s) {
 }
 
 // Scale a screen-space rectangle around the logical screen centre.
-static Rectangle scaleRectAboutCentre(Rectangle r, float mul) {
+Rectangle scaleRectAboutCentre(Rectangle r, float mul) {
   if (mul <= 0.0f) mul = 0.001f;
   float w = r.width * mul;
   float h = r.height * mul;
@@ -452,13 +452,13 @@ void DrawSpinnerMeter(Texture2D *tex, float per, float scaleMul) {
                 static_cast<float>(tex->height)},
       ScaleRect(scaleRectAboutCentre(
           Rectangle{0 + x / 2.0f, 0 + y / 2.0f, 640 - x, 480 - y}, scaleMul)),
-      Vector2{0, 0}, 0, BLACK);
+      Vector2{0, Global.skinScale.spinnerMeterOffset}, 0, BLACK);
   DrawTexturePro(
       tex, source,
       ScaleRect(scaleRectAboutCentre(
           Rectangle{0 + x / 2.0f, (480.0f - y) * (1.0f - per) + y / 2.0f,
                     640 - x, (480.0f - y) * per}, scaleMul)),
-      Vector2{0, 0}, 0, WHITE);
+      Vector2{0, Global.skinScale.spinnerMeterOffset}, 0, WHITE);
 }
 
 // Spinner Object static background
@@ -479,7 +479,7 @@ void DrawSpinnerBack(Texture2D *tex, Color color, float scaleMul) {
       tex, source,
       ScaleRect(scaleRectAboutCentre(
           Rectangle{0 + x / 2.0f, y / 2.0f, 640 - x, (480.0f - y)}, scaleMul)),
-      Vector2{0, 0}, 0, color);
+      Vector2{0, Global.skinScale.spinnerMeterOffset}, 0, color);
 }
 
 // Get the point of a circle depending on an angle (degrees)
@@ -535,10 +535,10 @@ void DrawCNumbersLeft(int n, float x, float y, float s, Color color) {
     n = 0;
     digits = 1;
   }
-  int i = (digits - 1) * Global.skinNumberOverlap;
+  int i = (digits - 1) * Global.skinScale.skinNumberOverlap;
   for (int k = 0; k < digits; k++) {
     DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x + k * Global.skinNumberOverlap * s * 2, y, s, color);
+                      x + k * Global.skinScale.skinNumberOverlap * s * 2, y, s, color);
   }
 }
 
@@ -550,10 +550,10 @@ void DrawCNumbersRight(int n, float x, float y, float s, Color color) {
     n = 0;
     digits = 1;
   }
-  int i = (digits - 1) * Global.skinNumberOverlap;
+  int i = (digits - 1) * Global.skinScale.skinNumberOverlap;
   for (int k = 0; k < digits; k++) {
     DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x - (digits - k - 1) * Global.skinNumberOverlap * s * 2,
+                      x - (digits - k - 1) * Global.skinScale.skinNumberOverlap * s * 2,
                       y, s, color);
   }
 }

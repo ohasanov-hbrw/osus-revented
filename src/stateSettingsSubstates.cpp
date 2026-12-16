@@ -1,10 +1,13 @@
 #include "gamemanager.hpp"
 #include "globals.hpp"
 #include "gui.hpp"
+#include "hitobject.hpp"
+#include "fs.hpp"
 #include "menu_shapes/shapes.hpp"
 #include "raylib.h"
 #include "settingsParser.hpp"
 #include "state.hpp"
+#include "time_util.hpp"
 #include "utils.hpp"
 #include <algorithm>
 #include <cmath>
@@ -20,7 +23,13 @@ static constexpr float SUBSTATE_CONTENT_BOTTOM = 80.0f;
 static std::string f2(float v) {
   char b[32];
   std::snprintf(b, sizeof(b), "%.2f", v);
-  return std::string(b);
+  std::string s(b);
+  while (s.size() > 3 && s.find('.') != std::string::npos && s.back() == '0')
+    s.pop_back();
+  if (!s.empty() && s.back() == '.')
+    s.pop_back();
+  if (s.size() > 4) s = s.substr(0, 4); // keep display compact
+  return s;
 }
 
 static std::string f3(float v) {
@@ -42,8 +51,6 @@ static void setupCards(ClickableObject &topBar, ClickableObject &bottomCard) {
       MenuSizes.topCard.edgeHeight, MenuSizes.topCard.edgeWidth,
       MenuSizes.topCard.edgeRampWidth);
   topBar.init();
-
-  // The submenu bottom card is a plain full-width strip: no raised bump.
   bottomCard.baseColor = {64, 48, 64, 192};
   bottomCard.positions = Create_Shape_Rectangle_With_Trapezoid(
       MenuSizes.bottomCard.anchor, true, false, 0, MenuSizes.bottomCard.height,
@@ -72,14 +79,6 @@ static void drawGuideCircle(float x, float y, float diameter, Color c) {
              ScaleCords({x, y + diameter / 2.0f + 4}), Scale(1.0f), c);
 }
 
-// Draw a faint reference diameter and a bright scaled diameter. This keeps the
-// editor useful even when the skin textures are not loaded in this state.
-static void drawScaleGuide(float x, float y, float baseDiameter, float mul,
-                           Color c) {
-  drawGuideCircle(x, y, baseDiameter, Fade(c, 0.35f));
-  drawGuideCircle(x, y, baseDiameter * mul, c);
-}
-
 static void drawPreviewTexture(Texture2D *tex, float x, float y, float scaleMul,
                                float baseSize, Color tint) {
   if (tex == NULL || tex->id == 0 || tex->width <= 0)
@@ -88,12 +87,40 @@ static void drawPreviewTexture(Texture2D *tex, float x, float y, float scaleMul,
   DrawTextureRotate(tex, x, y, s, 0.0f, tint);
 }
 
-static void drawPreviewLabel(const char *text, float x, float y) {
-  DrawTextEx(&Global.DefaultFont, text, ScaleCords({x, y}),
-             Scale(MenuFontSize(20)), Scale(2), LIGHTGRAY);
+// ---------------------------- Skin scale ----------------------------
+
+static constexpr float SKIN_PREVIEW_TOP = 86.0f;
+static constexpr float SKIN_PREVIEW_BOTTOM = 250.0f;
+static constexpr float SKIN_LIST_TOP = 260.0f;
+static constexpr float SKIN_LIST_BOTTOM = 80.0f; // distance from bottom edge
+
+Texture2D loadPreviewTexFromDir(const std::string &dir,
+                                       const char *filename) {
+  std::string full = dir + filename;
+  if (FileExists(full.c_str())) {
+    Texture2D t = LoadTexture(full.c_str());
+    if (t.id != 0)
+      SetTextureFilter(&t, TEXTURE_FILTER_BILINEAR);
+    return t;
+  }
+  return Texture2D{0};
 }
 
-// ---------------------------- Skin scale ----------------------------
+Texture2D loadPreviewTex(const char *filename) {
+  Texture2D t;
+  std::string def = Global.GameBinaryPath + "/resources/skin/";
+  t = loadPreviewTexFromDir(def, filename);
+  if(t.id == 0){
+    def = Global.GameBinaryPath + "/resources/default_skin/";
+    t = loadPreviewTexFromDir(def, filename);
+  }
+  return t;
+}
+
+
+void drawGuideOnTopCircle(float x, float y, float diameter, Color c) {
+  drawGuideCircle(x, y, diameter, c);
+}
 
 SkinScaleMenu::SkinScaleMenu() {}
 
@@ -103,6 +130,18 @@ void SkinScaleMenu::layoutRows() {
     Row r;
     r.name = name;
     r.value = v;
+    r.step = 0.01f;
+    r.minV = 0.05f;
+    r.maxV = 5.f;
+    rows.push_back(r);
+  };
+  auto addC = [&](const std::string &name, float *v) {
+    Row r;
+    r.name = name;
+    r.value = v;
+    r.step = 1.f;
+    r.minV = -20.f;
+    r.maxV = 20.f;
     rows.push_back(r);
   };
   add("HitCircle", &Global.skinScale.hitcircle);
@@ -122,42 +161,41 @@ void SkinScaleMenu::layoutRows() {
   add("SpinnerApproach", &Global.skinScale.spinnerApproach);
   add("SpinnerBack", &Global.skinScale.spinnerBack);
   add("SpinnerMetre", &Global.skinScale.spinnerMetre);
+  addC("SpinnerMeterOffset", &Global.skinScale.spinnerMeterOffset);
   add("Numbers", &Global.skinScale.numbers);
+  addC("SkinNumberOverlap", &Global.skinScale.skinNumberOverlap);
   add("Cursor", &Global.skinScale.cursor);
+  
 
-  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
   float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
-  float y0 = topMostY + SUBSTATE_CONTENT_TOP;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  (void)leftMostX;
+
+  float y0 = topMostY + SKIN_LIST_TOP;
+  float listBottom = bottomMostY - SKIN_LIST_BOTTOM;
+  maxScroll = scroll;
   for (size_t i = 0; i < rows.size(); i++) {
     float y = y0 + (float)i * SUBSTATE_ROW_H - (float)scroll * SUBSTATE_ROW_H;
     rows[i].minus =
-        Button({640 + Global.ZeroPoint.x / Global.Scale - 150, y + 2}, {24, 24},
-               {0xAA, 0x00, 0xAA, 192}, "-", WHITE, MenuFontSize(20));
+        Button({rightMostX - 150, y}, {24, 24}, {0xAA, 0x00, 0xAA, 192},
+               "-", WHITE, MenuFontSize(20));
     rows[i].plus =
-        Button({640 + Global.ZeroPoint.x / Global.Scale - 75, y + 2}, {24, 24},
-               {0xAA, 0x00, 0xAA, 192}, "+", WHITE, MenuFontSize(20));
+        Button({rightMostX - 75, y}, {24, 24}, {0xAA, 0x00, 0xAA, 192},
+               "+", WHITE, MenuFontSize(20));
     rows[i].resetOne =
-        Button({640 + Global.ZeroPoint.x / Global.Scale - 35, y + 2}, {32, 24},
-               {80, 60, 80, 255}, "R", WHITE, MenuFontSize(20));
-  }
-  int visible =
-      (int)((bottomMostY - SUBSTATE_CONTENT_BOTTOM - SUBSTATE_CONTENT_TOP) /
-            SUBSTATE_ROW_H);
-  maxScroll = std::max(0, (int)rows.size() - visible);
+        Button({rightMostX - 35, y}, {32, 24}, {80, 60, 80, 255}, "R",
+               WHITE, MenuFontSize(20));
+  if ((y > bottomMostY - SKIN_LIST_BOTTOM))
+      maxScroll++;
+            }
+  int visible = (int)((listBottom - y0) / SUBSTATE_ROW_H);
+  if (visible < 1)
+    visible = 1;
+  //maxScroll = std::max(0, (int)rows.size() - visible);
   if (scroll > maxScroll)
     scroll = maxScroll;
-
-  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
-  float tabY = topMostY + 58;
-  const char *labels[3] = {"Circles", "Sliders", "Spinners"};
-  for (int i = 0; i < 3; i++) {
-    Color c = (i == previewPage) ? Color{0xAA, 0x00, 0xAA, 255}
-                                 : Color{64, 48, 64, 192};
-    pageButtons[i] =
-        Button({rightMostX - 285.0f + (float)i * 95.0f, tabY}, {90, 24}, c,
-               (char *)labels[i], WHITE, MenuFontSize(20));
-  }
 }
 
 void SkinScaleMenu::init() {
@@ -166,138 +204,318 @@ void SkinScaleMenu::init() {
   float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
   float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
 
   setupCards(topBar, bottomCard);
-  title = TextBox({320, topMostY + 20}, {620, 34}, {0, 0, 0, 0}, "Skin Scale",
+  title = TextBox({rightMostX - 300 + 95, bottomMostY - 45}, {620, 34}, {0, 0, 0, 0}, "Skin Scale",
                   WHITE, MenuFontSize(20), 2000);
   description = TextBox(
-      {320, topMostY + 48}, {620, 40}, {0, 0, 0, 0},
-      "Scale textures live. Guides show target size. Save from Settings.",
-      WHITE, MenuFontSize(20), 2000);
-  (void)leftMostX;
+      {320, topMostY + 48}, {620, 40}, WHITE,
+      " Edits apply now, but are temporary. Save to disk from Settings ",
+      {0,0,0,0}, MenuFontSize(20), 2000);
+
   back = Button({leftMostX + 15, bottomMostY - 15}, {20, 20},
                 {0xAA, 0x00, 0xAA, 192}, "x", BLACK, 20);
-  reset = Button({leftMostX + 50, bottomMostY - 15}, {60, 20},
+  // Spaced away from x to avoid overlap (x right edge at +25, this starts at 45).
+  reset = Button({leftMostX + 90, bottomMostY - 15}, {70, 20},
                  {0xAA, 0xAA, 0xAA, 192}, "Reset", BLACK, 20);
   scroll = 0;
   previewPage = 0;
+  previewAnimTime = 0.0;
+  previewHitStage = 0;
+  previewHitTimer = 0.0;
+  previewSpinnerAngle = 0.0f;
+  previewSpinnerAccum = 0.0f;
+
+  // Page switching buttons on same level as x/reset (bottom card row).
+  const char *labels[3] = {"Circles", "Sliders", "Spinners"};
+  float btnY = bottomMostY - 15;
+  float startX = rightMostX - 300;
+  for (int i = 0; i < 3; i++) {
+    Color c = (i == previewPage) ? Color{0xAA, 0x00, 0xAA, 255}
+                                 : Color{64, 48, 64, 192};
+    pageButtons[i] =
+        Button({startX + (float)i * 95.0f, btnY}, {90, 24}, c,
+               (char *)labels[i], WHITE, MenuFontSize(20));
+  }
+
+
   layoutRows();
   initializationStage = STATE_INITIALIZED;
 }
 
-static void renderCirclePreview(GameManager *gm, float cs) {
-  float bx = 430;
-  float by = 175;
-  drawScaleGuide(bx, by, cs, Global.skinScale.hitcircle, {120, 220, 120, 255});
-  drawScaleGuide(bx, by, cs, Global.skinScale.approachcircle,
-                 {120, 180, 255, 255});
-  drawPreviewLabel("hitcircle / approach", bx - 60, by + cs / 2.0f + 12);
-  if (gm) {
-    drawPreviewTexture(&gm->hitCircle, bx, by, Global.skinScale.hitcircle, cs,
-                       Fade({255, 200, 235, 255}, 1.0f));
-    drawPreviewTexture(&gm->approachCircle, bx, by,
-                       Global.skinScale.approachcircle * 1.5f, cs,
-                       Fade({255, 200, 235, 255}, 0.9f));
-    drawPreviewTexture(&gm->hitCircleOverlay, bx, by,
+struct SkinScalePreviewResources {
+  bool texturesLoaded = false;
+  bool texturesNeedUnload = false;
+  Slider *slider = nullptr;
+  bool sliderReady = false;
+  bool sliderNeedUnload = false;
+};
+
+SkinScalePreviewResources g_skinPreview;
+
+void unloadSkinScalePreviewTextures() {
+  GameManager *gm = GameManager::getInstance();
+  if (!gm)
+    return;
+  UnloadTexture(&gm->hitCircle);
+  UnloadTexture(&gm->hitCircleOverlay);
+  UnloadTexture(&gm->approachCircle);
+  UnloadTexture(&gm->hit300);
+  UnloadTexture(&gm->hit100);
+  UnloadTexture(&gm->hit50);
+  UnloadTexture(&gm->hit0);
+  UnloadTexture(&gm->sliderb);
+  UnloadTexture(&gm->sliderfollow);
+  UnloadTexture(&gm->reverseArrow);
+  UnloadTexture(&gm->sliderscorepoint);
+  UnloadTexture(&gm->sliderout);
+  UnloadTexture(&gm->spinnerBottom);
+  UnloadTexture(&gm->spinnerTop);
+  UnloadTexture(&gm->spinnerCircle);
+  UnloadTexture(&gm->spinnerApproachCircle);
+  UnloadTexture(&gm->spinnerMetre);
+  UnloadTexture(&gm->spinnerBack);
+  for (int i = 0; i < 10; i++)
+    UnloadTexture(&gm->numbers[i]);
+  g_skinPreview.texturesLoaded = false;
+  g_skinPreview.texturesNeedUnload = false;
+}
+
+void unloadSkinScalePreviewSlider() {
+  if (g_skinPreview.slider != nullptr) {
+    g_skinPreview.slider->unloadTextures();
+    g_skinPreview.slider->deinit();
+    delete g_skinPreview.slider;
+    g_skinPreview.slider = nullptr;
+  }
+  g_skinPreview.sliderReady = false;
+  g_skinPreview.sliderNeedUnload = false;
+}
+
+void unloadSkinScalePreviewResources() {
+  if (g_skinPreview.sliderNeedUnload)
+    unloadSkinScalePreviewSlider();
+  if (g_skinPreview.texturesNeedUnload || g_skinPreview.texturesLoaded)
+    unloadSkinScalePreviewTextures();
+}
+
+void loadSkinScalePreviewTextures() {
+  GameManager *gm = GameManager::getInstance();
+  if (!gm)
+    return;
+  if (g_skinPreview.texturesLoaded)
+    return;
+  gm->hitCircle = loadPreviewTex("hitcircle.png");
+  gm->hitCircleOverlay = loadPreviewTex("hitcircleoverlay.png");
+  gm->approachCircle = loadPreviewTex("approachcircle.png");
+  gm->hit300 = loadPreviewTex("hit300.png");
+  gm->hit100 = loadPreviewTex("hit100.png");
+  gm->hit50 = loadPreviewTex("hit50.png");
+  gm->hit0 = loadPreviewTex("hit0.png");
+  gm->sliderb = loadPreviewTex("sliderb0.png");
+  gm->sliderfollow = loadPreviewTex("sliderfollowcircle.png");
+  gm->reverseArrow = loadPreviewTex("reversearrow.png");
+  gm->sliderscorepoint = loadPreviewTex("sliderscorepoint.png");
+  // Non-mesh/non-legacy slider body is built with this game-owned gradient
+  // texture. It is normally created in GameManager::loadGameTextures(), which
+  // never runs in the settings menu, so the preview must own its own copy.
+  Image sliderIn = LoadImage((Global.GameBinaryPath + "/resources/sliderin.png").c_str());
+  if (sliderIn.data != NULL) {
+    ImageColorReplace(&sliderIn, {255, 255, 255, 159}, {255, 255, 255, 0});
+    Image gradient = GenImageGradientRadial(sliderIn.width, sliderIn.height, 0.1,
+                                            {255, 0, 0, 255}, {0, 0, 0, 0});
+    if (gradient.data != NULL)
+      gm->sliderout = LoadTextureFromImage(&gradient);
+    UnloadImage(&gradient);
+    UnloadImage(&sliderIn);
+  }
+  gm->spinnerBottom = loadPreviewTex("spinner-bottom.png");
+  gm->spinnerTop = loadPreviewTex("spinner-top.png");
+  gm->spinnerCircle = loadPreviewTex("spinner-circle.png");
+  gm->spinnerApproachCircle = loadPreviewTex("spinner-approachcircle.png");
+  gm->spinnerMetre = loadPreviewTex("spinner-metre.png");
+  gm->spinnerBack = loadPreviewTex("spinner-background.png");
+  for (int i = 0; i < 10; i++) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "default-%d.png", i);
+    gm->numbers[i] = loadPreviewTex(name);
+  }
+  g_skinPreview.texturesLoaded = true;
+  g_skinPreview.texturesNeedUnload = false;
+}
+
+
+
+// only runs in render~
+void SkinScaleMenu::ensurePreviewSlider() {
+  if (g_skinPreview.sliderReady && g_skinPreview.slider != nullptr)
+    return;
+  GameManager *gm = GameManager::getInstance();
+  if (!gm)
+    return;
+
+  // Sane defaults for preview (used by slider init math).
+  if (gm->circlesize <= 1.0f)
+    gm->circlesize = 54.48f * 2.0f;
+  if (gm->sliderSpeed <= 0.0)
+    gm->sliderSpeed = 1.0;
+  if (gm->slidertickrate <= 0.0f)
+    gm->slidertickrate = 1.0f;
+  if (gm->gameFile.preempt <= 0)
+    gm->gameFile.preempt = 600;
+  if (gm->gameFile.fade_in <= 0)
+    gm->gameFile.fade_in = 400;
+  gm->currentTimingSettings.beatLength = 400.0f;
+  gm->currentTimingSettings.sliderSpeedOverride = 1.0;
+
+  // Build a simple slider curve in preview area (linear, valid lengths).
+  HitObjectData d;
+  d.x = 180;
+  d.y = 170;
+  d.ex = 180;
+  d.ey = 170;
+  d.time = 0;
+  d.type = 2;
+  d.hitSound = 0;
+  d.curveType = 'L';
+  d.curvePoints.clear();
+  d.curvePoints.push_back({420, 170}); // end point
+  d.slides = 1;
+  d.length = 240.0f;
+  d.timing.beatLength = 400.0f;
+  d.timing.sliderSpeedOverride = 1.0;
+  d.colour = {180, 120, 220};
+  d.index = 0;
+  d.lengths.clear();
+  {
+    Vector2 a{(float)d.x, (float)d.y};
+    Vector2 b{(float)d.curvePoints[0].first, (float)d.curvePoints[0].second};
+    float len = sqrtf((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+    d.lengths.push_back(len);
+    d.totalLength = len;
+    d.extraPos = b;
+  }
+
+  if (g_skinPreview.slider != nullptr) { // path where slider is not ready, but exists...
+    g_skinPreview.slider->unloadTextures();
+    g_skinPreview.slider->deinit();
+    delete g_skinPreview.slider;
+    g_skinPreview.slider = nullptr;
+  }
+  g_skinPreview.slider = new Slider(d);
+  gm->circlesize = 54.48f * 2.0f;
+  g_skinPreview.slider->init();
+  g_skinPreview.slider->data.colour = {180, 120, 220};
+  g_skinPreview.slider->state = true;
+  g_skinPreview.slider->is_hit_at_first = true;
+  g_skinPreview.slider->is_hit_at_end = false;
+  g_skinPreview.slider->inSlider = true;
+  g_skinPreview.slider->repeat = true;
+  g_skinPreview.sliderReady = true;
+  g_skinPreview.sliderNeedUnload = false;
+}
+
+void SkinScaleMenu::updatePreviewSliderAnim() {
+  Slider *slider = g_skinPreview.slider;
+  if (!g_skinPreview.sliderReady || slider == nullptr)
+    return;
+  GameManager *gm = GameManager::getInstance();
+  if (!gm)
+    return;
+
+  // Animate along the slider path using our own timer, so that slider update isnt needed
+  double period = 1.6; // seconds
+  double t = fmod(previewAnimTime, period) / period; // 0..1
+  double pos = t * (double)slider->data.length;
+  slider->position = pos;
+  slider->time = pos;
+  slider->curRepeat = 0;
+  slider->calPos = (int)std::floor(pos);
+  if (slider->calPos < 0)
+    slider->calPos = 0;
+  if (!slider->renderPoints.empty()) {
+    if (slider->calPos >= (int)slider->renderPoints.size())
+      slider->calPos = (int)slider->renderPoints.size() - 1;
+  } else {
+    slider->calPos = 0;
+  }
+  slider->state = true;
+  slider->is_hit_at_first = true;
+  slider->inSlider = true;
+  slider->followAnim = 1.0f;
+
+  // Provide gm timing for renderMeshBody, snaking isnt shown tho.
+  gm->currentTime = previewAnimTime; // seconds
+  gm->gameFile.preempt = 600;
+  gm->gameFile.fade_in = 400;
+}
+
+void renderCirclePreviewOwn(Texture2D *hitCircle, Texture2D *hitCircleOverlay,
+                                   Texture2D *approachCircle, Texture2D *hit0,
+                                   Texture2D *hit50, Texture2D *hit100,
+                                   Texture2D *hit300, Texture2D *numbers,
+                                   float cs, double animTime, int hitStage) {
+  float leftCx = 180;
+  float leftCy = 170;
+  Color ring = {255, 200, 235, 255};
+
+  // Animated approach (0..1 loop).
+  float t = (float)fmod(animTime, 1.2) / 1.2f;
+  float approachScale = 3.5f * easeInOutCubic(1.0f - t) + 1.0f;
+  if (approachScale < 1.0f)
+    approachScale = 1.0f;
+  approachScale *= 1.2f;
+
+  // Draw textures first.
+  if (hitCircle->id != 0)
+    drawPreviewTexture(hitCircle, leftCx, leftCy, Global.skinScale.hitcircle, cs,
+                       Fade(ring, 1.0f));
+  if (hitCircleOverlay->id != 0)
+    drawPreviewTexture(hitCircleOverlay, leftCx, leftCy,
                        Global.skinScale.hitcircleoverlay, cs, WHITE);
-    DrawCNumbersCenter(1, bx, by,
-                       (cs / (float)Global.textureSize.comboNumber) *
-                           Global.skinScale.numbers,
-                       WHITE);
+  // combo number "1"
+  if (numbers[1].id != 0 && Global.textureSize.comboNumber > 0) {
+    float ns = (cs / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers;
+    //DrawTextureRotate(&numbers[1], leftCx, leftCy, ns, 0.0f, WHITE);
+
+    DrawCNumbersCenter(13, leftCx, leftCy, (cs/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,1));
+  }
+  if (approachCircle->id != 0)
+    drawPreviewTexture(approachCircle, leftCx, leftCy,
+                       Global.skinScale.approachcircle * approachScale, cs,
+                       Fade(ring, 0.9f));
+
+  drawGuideOnTopCircle(leftCx, leftCy, cs,
+                       {120, 220, 120, 255});
+  drawGuideOnTopCircle(leftCx, leftCy,
+                       cs * approachScale / 1.2f,
+                       {120, 180, 255, 255});
+
+  // Right side: animated judgement/points scaling (0,50,100,300 loop).
+  float rx = 430;
+  float ry = 170;
+  Texture2D *jt = hit0;
+  if (hitStage == 1)
+    jt = hit50;
+  else if (hitStage == 2)
+    jt = hit100;
+  else if (hitStage == 3)
+    jt = hit300;
+
+  // "click" pulse animation
+  float p = (float)fmod(animTime, 0.8) / 0.8f;
+  float pulse = 1.0f + 0.15f * (1.0f - easeOutQuad(std::min(p * 2.0f, 1.0f)));
+  (void)pulse;
+  if (jt->id != 0) {
+    float scaleMul = Global.skinScale.hit0;
+    if (hitStage == 1) scaleMul = Global.skinScale.hit50;
+    if (hitStage == 2) scaleMul = Global.skinScale.hit100;
+    if (hitStage == 3) scaleMul = Global.skinScale.hit300;
+    drawPreviewTexture(jt, rx, ry, scaleMul, cs * 0.7f, WHITE);
   }
 
-  float jx = 545;
-  float jy = 175;
-  drawScaleGuide(jx, jy, cs * 0.7f, Global.skinScale.hit300,
-                 {220, 160, 120, 255});
-  drawPreviewLabel("judgements", jx - 40, jy + cs / 2.0f + 12);
-  if (gm) {
-    drawPreviewTexture(&gm->hit300, jx, jy, Global.skinScale.hit300, cs * 0.7f,
-                       WHITE);
-    drawPreviewTexture(&gm->hit100, jx, jy, Global.skinScale.hit100, cs * 0.55f,
-                       Fade(WHITE, 0.8f));
-    drawPreviewTexture(&gm->hit50, jx, jy, Global.skinScale.hit50, cs * 0.4f,
-                       Fade(WHITE, 0.6f));
-    drawPreviewTexture(&gm->hit0, jx, jy, Global.skinScale.hit0, cs * 0.4f,
-                       Fade(WHITE, 0.6f));
-  }
-}
-
-static void renderSliderPreview(GameManager *gm, float cs) {
-  float bx = 450;
-  float by = 175;
-  drawScaleGuide(bx, by, cs, Global.skinScale.sliderb, {120, 180, 255, 255});
-  drawScaleGuide(bx, by, cs, Global.skinScale.sliderfollow,
-                 {220, 160, 220, 255});
-  drawPreviewLabel("slider ball / follow", bx - 60, by + cs / 2.0f + 12);
-  if (gm) {
-    drawPreviewTexture(&gm->sliderb, bx, by, Global.skinScale.sliderb, cs,
-                       WHITE);
-    drawPreviewTexture(&gm->sliderfollow, bx, by, Global.skinScale.sliderfollow,
-                       cs, Fade(WHITE, 0.7f));
-  }
-
-  float ax = 570;
-  float ay = 175;
-  drawScaleGuide(ax, ay, cs * 0.6f, Global.skinScale.reverseArrow,
-                 {200, 220, 120, 255});
-  drawPreviewLabel("reverse", ax - 28, ay + cs / 2.0f + 12);
-  if (gm)
-    drawPreviewTexture(&gm->reverseArrow, ax, ay, Global.skinScale.reverseArrow,
-                       cs * 0.6f, WHITE);
-
-  float tx = 510;
-  float ty = 290;
-  drawScaleGuide(tx, ty, 22.0f, Global.skinScale.sliderScorePoint,
-                 {220, 200, 120, 255});
-  drawPreviewLabel("tick", tx - 16, ty + 30);
-  if (gm)
-    drawPreviewTexture(&gm->sliderscorepoint, tx, ty,
-                       Global.skinScale.sliderScorePoint, 22.0f, WHITE);
-
-  DrawLineEx(ScaleCords({bx - cs, by}), ScaleCords({ax, ay}), Scale(2.0f),
-             Fade({120, 180, 255, 255}, 0.5f));
-}
-
-static void renderSpinnerPreview(GameManager *gm) {
-  float sx = 445;
-  float sy = 270;
-  drawScaleGuide(sx, sy, 310.0f, Global.skinScale.spinnerBottom,
-                 {255, 200, 120, 255});
-  drawScaleGuide(sx, sy, 310.0f, Global.skinScale.spinnerCircle,
-                 {120, 220, 255, 255});
-  drawScaleGuide(sx, sy, 387.5f, Global.skinScale.spinnerApproach,
-                 {120, 220, 255, 160});
-  drawPreviewLabel("spinner", sx - 24, sy + 170);
-  if (gm) {
-    drawPreviewTexture(&gm->spinnerBottom, sx, sy,
-                       Global.skinScale.spinnerBottom, 310.0f, WHITE);
-    drawPreviewTexture(&gm->spinnerTop, sx, sy, Global.skinScale.spinnerTop,
-                       310.0f, WHITE);
-    drawPreviewTexture(&gm->spinnerCircle, sx, sy,
-                       Global.skinScale.spinnerCircle, 310.0f,
-                       Fade(WHITE, 0.8f));
-    drawPreviewTexture(&gm->spinnerApproachCircle, sx, sy,
-                       Global.skinScale.spinnerApproach, 387.5f,
-                       Fade({120, 220, 255, 255}, 0.7f));
-  }
-
-  float bx = 570;
-  float by = 220;
-  drawScaleGuide(bx, by, 60.0f, Global.skinScale.spinnerBack,
-                 {200, 160, 220, 255});
-  drawPreviewLabel("spBack", bx - 28, by + 42);
-  float mx = 570;
-  float my = 320;
-  drawScaleGuide(mx, my, 60.0f, Global.skinScale.spinnerMetre,
-                 {200, 160, 220, 255});
-  drawPreviewLabel("spMetre", mx - 32, my + 42);
-  if (gm) {
-    drawPreviewTexture(&gm->spinnerBack, bx, by, Global.skinScale.spinnerBack,
-                       60.0f, Fade(WHITE, 0.8f));
-    drawPreviewTexture(&gm->spinnerMetre, mx, my, Global.skinScale.spinnerMetre,
-                       60.0f, Fade(WHITE, 0.8f));
-  }
+  drawGuideOnTopCircle(rx, ry, cs, {220, 160, 120, 255});
 }
 
 void SkinScaleMenu::render() {
@@ -312,41 +530,161 @@ void SkinScaleMenu::render() {
   float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
   float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
-  float y0 = topMostY + SUBSTATE_CONTENT_TOP;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
+  (void)rightMostX;
+
+  float cs = 54.48f * 2.0f;
+
+  // ---------------- Top half: preview ----------------
+  GameManager *gm = GameManager::getInstance();
+  if (previewPage == 0) {
+    renderCirclePreviewOwn(&gm->hitCircle, &gm->hitCircleOverlay,
+                           &gm->approachCircle, &gm->hit0,
+                           &gm->hit50, &gm->hit100, &gm->hit300,
+                           &gm->numbers[0], cs, previewAnimTime, previewHitStage);
+  } else if (previewPage == 1) {
+    // Slider preview: real slider render (mesh/legacy based on current setting).
+    ensurePreviewSlider();
+    updatePreviewSliderAnim();
+    Slider *previewSlider = g_skinPreview.slider;
+    if (gm && previewSlider && g_skinPreview.sliderReady) {
+      bool oldSnakeIn = Global.snakeIn;
+      bool oldSnakeOut = Global.snakeOut;
+      Global.snakeIn = false;
+      Global.snakeOut = false;
+      gm->gameFile.preempt = 600;
+      gm->gameFile.fade_in = 400;
+      if (Global.sliderTexSize <= 0.0f) Global.sliderTexSize = 2.0f;
+
+      double nowMs = 1000.0 * 1000.0;
+      if (!Global.meshSliders) {
+        bool needsBuild = !previewSlider->data.textureLoaded ||
+                          (previewSlider->last < (int)previewSlider->renderPoints.size());
+        if (needsBuild) {
+          nowMs = (double)previewSlider->data.time - (double)gm->gameFile.preempt +
+                  (double)gm->gameFile.fade_in * 0.65;
+        }
+      }
+      gm->currentTime = nowMs / 1000.0;
+
+      previewSlider->data.time = 0;
+      previewSlider->state = true;
+      previewSlider->is_hit_at_first = true;
+      previewSlider->inSlider = true;
+      previewSlider->followAnim = 1.0f;
+      double period = 1.6;
+      double tAnim = fmod(previewAnimTime, period) / period;
+      double pos = tAnim * (double)previewSlider->data.length;
+      previewSlider->position = pos;
+      previewSlider->time = pos;
+      previewSlider->curRepeat = 0;
+      previewSlider->calPos = (int)std::floor(pos);
+      if (previewSlider->calPos < 0) previewSlider->calPos = 0;
+      if (!previewSlider->renderPoints.empty() &&
+          previewSlider->calPos >= (int)previewSlider->renderPoints.size())
+        previewSlider->calPos = (int)previewSlider->renderPoints.size() - 1;
+
+      // Real slider render for all modes.
+      gm->circlesize = 54.48f * 2.0f;
+      if (Global.sliderTexSize <= 0.0f) Global.sliderTexSize = 2.0f;
+      if (Global.circleSector < 4) Global.circleSector = 4;
+      if (gm->skip <= 0) gm->skip = 0;
+      if (gm->smallskip <= 1) gm->smallskip = 1;
+      previewSlider->render();
+
+      Global.snakeIn = oldSnakeIn;  
+      Global.snakeOut = oldSnakeOut;
+
+      if (!previewSlider->renderPoints.empty()) {
+        int idx = previewSlider->calPos;
+        Vector2 bp = previewSlider->renderPoints[idx];
+        drawGuideOnTopCircle(bp.x, bp.y, cs,
+                             {120, 180, 255, 255});
+        drawGuideOnTopCircle(bp.x, bp.y, cs * 2.4f,
+                             {220, 160, 220, 255});
+        Vector2 ep = previewSlider->renderPoints.back();
+        drawGuideOnTopCircle(ep.x, ep.y, cs,
+                             {255, 200, 120, 255});
+      }
+    }
+} else {
+    // Spinner preview (animated)
+    float sx = 320;
+    float sy = 240;
+    Color spinnerColor = WHITE;
+    float clampedFade = 1.0f;
+    if (gm && gm->renderSpinnerBack) {
+      // draw using real helper if gm has textures; we use ours
+    }
+    if (gm->spinnerBack.id != 0)
+      DrawSpinnerBack(&gm->spinnerBack, Fade(WHITE, clampedFade / 2.0f),
+                      Global.skinScale.spinnerBack);
+    if (gm->spinnerMetre.id != 0) {
+      float progress = fmod(previewSpinnerAccum / 720.0f, 1.0f);
+      DrawSpinnerMeter(&gm->spinnerMetre, progress, Global.skinScale.spinnerMetre);
+    }
+    if (gm->spinnerBottom.id != 0)
+      DrawTextureRotate(&gm->spinnerBottom, sx, sy,
+                        (310.0f / gm->spinnerBottom.width) * Global.skinScale.spinnerBottom,
+                        0, Fade(spinnerColor, clampedFade));
+    if (gm->spinnerTop.id != 0)
+      DrawTextureRotate(&gm->spinnerTop, sx, sy,
+                        (310.0f / gm->spinnerTop.width) * Global.skinScale.spinnerTop,
+                        previewSpinnerAngle, Fade(spinnerColor, clampedFade));
+    if (gm->spinnerCircle.id != 0)
+      DrawTextureRotate(&gm->spinnerCircle, sx, sy,
+                        (310.0f / gm->spinnerCircle.width) * Global.skinScale.spinnerCircle,
+                        previewSpinnerAngle, Fade(spinnerColor, clampedFade));
+    if (gm->spinnerApproachCircle.id != 0)
+      DrawTextureRotate(&gm->spinnerApproachCircle, sx, sy,
+                        (387.5f / gm->spinnerApproachCircle.width) * Global.skinScale.spinnerApproach,
+                        0, Fade({120, 220, 255, 255}, 0.7f));
+
+  }
+
+  // ---------------- Bottom half: list ----------------
+  float y0 = topMostY + SKIN_LIST_TOP;
+  float listBottom = bottomMostY - SKIN_LIST_BOTTOM;
+  float maxY = 0;
   for (size_t i = 0; i < rows.size(); i++) {
     float y = y0 + (float)i * SUBSTATE_ROW_H - (float)scroll * SUBSTATE_ROW_H;
-    if (y < topMostY + SUBSTATE_CONTENT_TOP ||
-        y > bottomMostY - SUBSTATE_CONTENT_BOTTOM)
+    if (y < y0 || y > listBottom)
       continue;
-    char line[128];
-    std::snprintf(line, sizeof(line), "%s  x%s", rows[i].name.c_str(),
-                  f2(*rows[i].value).c_str());
-    DrawTextEx(&Global.DefaultFont, line, ScaleCords({leftMostX + 20, y + 4}),
+    if (maxY < y)
+      maxY = y;
+    DrawRectangleRec(ScaleRect((Rectangle){leftMostX + 16, y - 13,
+                                           (640 + Global.ZeroPoint.x / Global.Scale) - leftMostX - 32, 26.f}),
+                     {0xAA, 0xAA, 0xAA, 0x22});
+    //char line[128];
+    //std::snprintf(line, sizeof(line), "%s  x%s", rows[i].name.c_str(),
+    //              f2(*rows[i].value).c_str());
+    DrawTextEx(&Global.DefaultFont, rows[i].name.c_str(), ScaleCords({leftMostX + 20, y-10}),
+               Scale(MenuFontSize(20)), Scale(2), WHITE);
+    DrawTextEx(&Global.DefaultFont, f2(*rows[i].value).c_str(), ScaleCords({rows[i].minus.position.x + 18, y-10}),
                Scale(MenuFontSize(20)), Scale(2), WHITE);
     rows[i].minus.render();
     rows[i].plus.render();
     rows[i].resetOne.render();
   }
 
+  // Scroll arrows for list
+  if (scroll > 0) {
+    DrawTriangle(ScaleCords({320, y0 - 10}),
+                 ScaleCords({315, y0 + 10}),
+                 ScaleCords({325, y0 + 10}), WHITE);
+  }
+  if (scroll < maxScroll) {
+    DrawTriangle(ScaleCords({320, maxY + 10}),
+                 ScaleCords({325, maxY - 10}),
+                 ScaleCords({315, maxY - 10}), WHITE);
+  }
+
+  // Bottom row controls (same level)
+  back.render();
+  reset.render();
   for (int i = 0; i < 3; i++)
     pageButtons[i].render();
 
-  float cs = 109.0f;
-  if (Global.gameManager)
-    cs = Global.gameManager->circlesize;
-  GameManager *gm = Global.gameManager;
-  if (previewPage == 0)
-    renderCirclePreview(gm, cs);
-  else if (previewPage == 1)
-    renderSliderPreview(gm, cs);
-  else
-    renderSpinnerPreview(gm);
-
-  back.render();
-  reset.render();
-  DrawTextEx(&Global.DefaultFont, "Scroll: wheel",
-             ScaleCords({leftMostX + 20, bottomMostY - 24}),
-             Scale(MenuFontSize(20)), Scale(2), LIGHTGRAY);
   MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
 }
 
@@ -357,17 +695,40 @@ void SkinScaleMenu::update() {
   float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
   float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
 
   if (Global.ScaleUpdated) {
     updateCards(topBar, bottomCard);
-    title.position = {320, topMostY + 20};
+    title.position = {rightMostX - 300 + 95, bottomMostY - 45};
     title.size = {620, 34};
     description.position = {320, topMostY + 48};
     description.size = {620, 40};
     back.position = {leftMostX + 15, bottomMostY - 15};
-    reset.position = {leftMostX + 50, bottomMostY - 15};
+    reset.position = {leftMostX + 90, bottomMostY - 15};
+    scroll = 0;
+    float btnY = bottomMostY - 15;
+    float startX = rightMostX - 300;
+    for (int i = 0; i < 3; i++) {
+      pageButtons[i].position.x = startX + (float)i * 95.0f;
+      pageButtons[i].position.y = btnY;
+    }
     layoutRows();
   }
+  description.focused = true;
+  description.update();
+  // Animation timer (update thread cadence ~Global.FrameTime ms)
+  double dt = Global.FrameTime / 1000.0;
+  if (dt < 0.0) dt = 0.0;
+  if (dt > 0.1) dt = 0.1;
+  previewAnimTime += dt / 3;
+  previewHitTimer += dt / 3;
+  if (previewHitTimer >= 0.8) {
+    previewHitTimer = 0.0;
+    previewHitStage = (previewHitStage + 1) % 4; // 0,50,100,300 loop
+  }
+  previewSpinnerAngle += (float)(dt * 180.0);
+  previewSpinnerAccum += (float)(dt * 360.0);
+  if (previewSpinnerAngle > 360000.0f) previewSpinnerAngle = fmod(previewSpinnerAngle, 360.0f);
 
   if (Global.Wheel != 0) {
     scroll -= Global.Wheel;
@@ -383,27 +744,33 @@ void SkinScaleMenu::update() {
     if (pageButtons[i].action) {
       pageButtons[i].action = false;
       previewPage = i;
+      for (int i = 0; i < 3; i++) {
+        Color c = (i == previewPage) ? Color{0xAA, 0x00, 0xAA, 255}
+                                    : Color{64, 48, 64, 192};
+        pageButtons[i].color = c;
+      }
     }
   }
 
   back.update();
   reset.update();
-  float y0 = topMostY + SUBSTATE_CONTENT_TOP;
+
+  float y0 = topMostY + SKIN_LIST_TOP;
+  float listBottom = bottomMostY - SKIN_LIST_BOTTOM;
   for (size_t i = 0; i < rows.size(); i++) {
     float y = y0 + (float)i * SUBSTATE_ROW_H - (float)scroll * SUBSTATE_ROW_H;
-    if (y < topMostY + SUBSTATE_CONTENT_TOP ||
-        y > bottomMostY - SUBSTATE_CONTENT_BOTTOM)
+    if (y < y0 - 2 || y > listBottom)
       continue;
     rows[i].minus.update();
     rows[i].plus.update();
     rows[i].resetOne.update();
     if (rows[i].minus.action) {
       rows[i].minus.action = false;
-      *rows[i].value = std::max(0.05f, *rows[i].value - 0.01f);
+      *rows[i].value = std::max(rows[i].minV, *rows[i].value - rows[i].step);
     }
     if (rows[i].plus.action) {
       rows[i].plus.action = false;
-      *rows[i].value = std::min(5.0f, *rows[i].value + 0.01f);
+      *rows[i].value = std::min(rows[i].maxV, *rows[i].value + rows[i].step);
     }
     if (rows[i].resetOne.action) {
       rows[i].resetOne.action = false;
@@ -432,11 +799,41 @@ void SkinScaleMenu::update() {
 
 void SkinScaleMenu::unload() {
   initializationStage = STATE_UNINITIALIZED;
+
+  // Mark resources for unload on render thread
+  g_skinPreview.texturesNeedUnload = true;
+  g_skinPreview.sliderNeedUnload = true;
+  g_skinPreview.sliderReady = false;
+
+  MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
+  MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
+    
+  while(g_skinPreview.texturesNeedUnload || g_skinPreview.sliderNeedUnload || g_skinPreview.texturesLoaded){
+    SleepInMs(1);
+  }
+
+  MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
+  MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
+
   topBar.deinit();
   bottomCard.deinit();
   rows.clear();
 }
-void SkinScaleMenu::textureOps() {}
+
+void SkinScaleMenu::textureOps() {
+  // Render thread: unload resources marked by unload().
+  if (g_skinPreview.texturesNeedUnload || g_skinPreview.sliderNeedUnload) {
+    std::cout << "unloaded textures that were loaded for settings" << std::endl;
+    unloadSkinScalePreviewResources();
+    return;
+  }
+
+  if (initializationStage != STATE_INITIALIZED)
+    return;
+
+  loadSkinScalePreviewTextures();
+  // Slider preview is built lazily in render() when slider tab is active.
+}
 
 // --------------------- Slider / display / mouse ---------------------
 
@@ -538,7 +935,7 @@ void GeneralSettingsMenu::layoutRows() {
   // maxScroll = std::max(0, totalRows - visible);
 }
 const char descriptionDefault[] =
-    "Edits apply now, but are temporary. Save to disk from Settings";
+    " Edits apply now, but are temporary. Save to disk from Settings ";
 void GeneralSettingsMenu::init() {
   initializationStage = STATE_UNINITIALIZED;
   Global.NeedForBackgroundClear = true;
@@ -589,7 +986,7 @@ void GeneralSettingsMenu::render() {
       maxY = yy;
     DrawRectangleRec(ScaleRect((Rectangle){leftMostX + 16, yy - 13,
                                            rightMostX - leftMostX - 32, 26.f}),
-                     {0xAA, 0xAA, 0xAA, 0x55});
+                     {0xAA, 0xAA, 0xAA, 0x22});
     DrawTextEx(&Global.DefaultFont, toggles[i].label.c_str(),
                ScaleCords({leftMostX + 20, yy - 10}), Scale(MenuFontSize(20)),
                Scale(2), WHITE);
@@ -617,7 +1014,7 @@ void GeneralSettingsMenu::render() {
 
     DrawRectangleRec(ScaleRect((Rectangle){leftMostX + 16, yy - 13,
                                            rightMostX - leftMostX - 32, 26.f}),
-                     {0xAA, 0xAA, 0xAA, 0x55});
+                     {0xAA, 0xAA, 0xAA, 0x22});
 
     DrawTextEx(&Global.DefaultFont, values[i].label.c_str(),
                ScaleCords({leftMostX + 20, yy - 10}), Scale(MenuFontSize(20)),

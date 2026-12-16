@@ -67,10 +67,10 @@ void parseSettings() {
                 std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
                           << "set BackgroundA to: "
                           << std::stoi(keyValue.second) << std::endl;
-              } else if (keyValue.first == "skinNumberOverlap") {
-                Global.skinNumberOverlap = std::stoi(keyValue.second);
+              } else if (keyValue.first == "skinScale_skinNumberOverlap") {
+                Global.skinScale.skinNumberOverlap = std::stod(keyValue.second);
                 std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set skinNumberOverlap to: "
+                          << "set skinScale_skinNumberOverlap to: "
                           << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "FPS") {
                 Global.FPS = (int)std::stof(keyValue.second);
@@ -248,6 +248,8 @@ void parseSettings() {
                 Global.skinScale.numbers = std::stof(keyValue.second);
               } else if (keyValue.first == "skinScale_cursor") {
                 Global.skinScale.cursor = std::stof(keyValue.second);
+              } else if (keyValue.first == "skinScale_spinnerMeterOffset") {
+                Global.skinScale.spinnerMeterOffset = std::stof(keyValue.second);
               }
             } catch (const std::exception& e) {
                 std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
@@ -277,7 +279,8 @@ bool saveSettings(const std::string &path) {
   ofs << "BackgroundG:" << (int)Global.Background.g << "\n";
   ofs << "BackgroundB:" << (int)Global.Background.b << "\n";
   ofs << "BackgroundA:" << (int)Global.Background.a << "\n";
-  ofs << "skinNumberOverlap:" << Global.skinNumberOverlap << "\n";
+  ofs << "skinScale_skinNumberOverlap:" << Global.skinScale.skinNumberOverlap << "\n";
+  ofs << "skinScale_spinnerMeterOffset:" << Global.skinScale.spinnerMeterOffset << "\n";
   ofs << "FPS:" << Global.FPS << "\n";
   ofs << "TPS:" << Global.TPS << "\n";
   ofs << "offset:" << Global.offsetTime << "\n";
