@@ -73,7 +73,8 @@ void SettingsMenu::init() {
   list->positions.push_back({rightMostX, bottomMostY});
   list->mouseInputRect = {rightMostX - 310, topMostY, 310,
                           (bottomMostY - topMostY) - 55};
-  list->objectNames = {"Skin Scale", "Slider", "Display / Audio", "Mouse", "Database"};
+  list->objectNames = {"Skin", "Skin Scale", "Slider", "Display / Audio", "Mouse",
+                       "Database"};
 
   auto *save =
       dynamic_cast<ClickableObject *>(menu.elements[SAVE_BUTTON].get());
@@ -247,9 +248,11 @@ void SettingsMenu::update() {
     MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
     Global.CurrentState->unload();
     if (selection == 0) {
+      Global.CurrentState.reset(new SkinSelectorMenu());
+    } else if (selection == 1) {
       Global.CurrentState.reset(new SkinScaleMenu());
     } else {
-      Global.CurrentState.reset(new GeneralSettingsMenu(selection));
+      Global.CurrentState.reset(new GeneralSettingsMenu(selection - 1));
     }
     Global.CurrentState->init();
     MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);

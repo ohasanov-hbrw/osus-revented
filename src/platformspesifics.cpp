@@ -424,10 +424,13 @@ void DrawTextureCenter(Texture2D *tex, float x, float y, float s, Color color) {
 // }
 //
 void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r,
-                       Color color) {
+                       Color color, bool flipX) {
+  if (tex->id == 0)
+    return;
   DrawTexturePro(
       tex,
-      Rectangle{0, 0, static_cast<float>(tex->width),
+      Rectangle{0, 0, flipX ? -static_cast<float>(tex->width)
+                            : static_cast<float>(tex->width),
                 static_cast<float>(tex->height)},
       Rectangle{ScaleCordX(x), ScaleCordY(y), Scale(tex->width * s),
                 Scale(tex->height * s)},

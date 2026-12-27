@@ -41,7 +41,7 @@
 
 
     //void DrawTextureExDepth(Texture2D *texture, Vector2 position, float depth, float scale, Color tint);
-    void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color color);
+    void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color color, bool flipX = false);
 
     typedef std::thread MULTITHREAD_THREAD;
 

@@ -141,7 +141,7 @@ void EndBlendMode();
 void DrawTextureEx(Texture2D *texture, Vector2 position, float rotation, float scale, Color tint);
 void DrawTextureExDepth(Texture2D *texture, Vector2 position, float depth, float scale, Color tint);
 
-void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color tint); //DEFINING HERE, UTILS.CPP :D
+void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color tint, bool flipX = false); //DEFINING HERE, UTILS.CPP :D
 
 
 //NO SHADER SUPPORT

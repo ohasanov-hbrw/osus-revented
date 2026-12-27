@@ -392,20 +392,48 @@ int nthDigit(int v, int n) {
   return "0123456789"[v % 10] - '0'; // hehe.
 }
 
+static Texture2D *resolveDigitTexture(Texture2D *nums, GameManager *gm, int digit) {
+  if (nums != nullptr && nums[digit].id != 0)
+    return &nums[digit];
+  if (gm->numbers[digit].id != 0)
+    return &gm->numbers[digit];
+  if (gm->hitCircleNumbers[digit].id != 0)
+    return &gm->hitCircleNumbers[digit];
+  if (gm->scoreNumbers[digit].id != 0)
+    return &gm->scoreNumbers[digit];
+  return nullptr;
+}
+
+// osu!'s overlap is in SD skin pixels: positive overlap pulls digits closer,
+// negative adds a gap. Step between digit centres is (digitWidth - overlap) * s.
+static float digitStep(Texture2D *nums, GameManager *gm, float s, float overlap,
+                       int digit) {
+  Texture2D *tex = resolveDigitTexture(nums, gm, digit);
+  float width = (tex != nullptr && tex->width > 0) ? (float)tex->width : 500.0f; // punish the user if skin bad.
+  return (width - overlap) * s;
+}
+
 // Draw a number with the font of the osu skin
-void DrawCNumbersCenter(int n, float x, float y, float s, Color color) {
-  // I will need to fix this function but currently it works good enough
+void DrawCNumbersCenter(int n, float x, float y, float s, Color color,
+                        Texture2D *nums, float overlap) {
   GameManager *gm = GameManager::getInstance();
-  int digits = log10(n) + 1;
+  if (gm == nullptr)
+    return;
+  if (nums == nullptr)
+    nums = gm->numbers;
+  int digits = 1;
   if (n <= 0) {
     n = 0;
-    digits = 1;
+  } else {
+    digits = (int)std::log10((double)n) + 1;
   }
-  int i = (digits - 1) * (int)Global.skinScale.skinNumberOverlap;
+  float step = digitStep(nums, gm, s, overlap, 8);
+  float startX = x - (digits - 1) * 0.5f * step;
   for (int k = 0; k < digits; k++) {
-    DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x - (float)i * s + k * Global.skinScale.skinNumberOverlap * s * 2,
-                      y, s, color);
+    Texture2D *tex = resolveDigitTexture(nums, gm, nthDigit(n, digits - k - 1));
+    if (tex == nullptr)
+      continue;
+    DrawTextureCenter(tex, startX + k * step, y, s, color);
   }
 }
 
@@ -527,34 +555,47 @@ void DrawTextLeft(const char *text, float x, float y, float s, Color color) {
 }
 
 // Draw a number from the left using the osu skin assets
-void DrawCNumbersLeft(int n, float x, float y, float s, Color color) {
-  // I will need to fix this function but currently it works good enough
+void DrawCNumbersLeft(int n, float x, float y, float s, Color color,
+                      Texture2D *nums, float overlap) {
   GameManager *gm = GameManager::getInstance();
-  int digits = log10(n) + 1;
+  if (gm == nullptr)
+    return;
+  if (nums == nullptr)
+    nums = gm->numbers;
+  int digits = 1;
   if (n <= 0) {
     n = 0;
-    digits = 1;
+  } else {
+    digits = (int)std::log10((double)n) + 1;
   }
-  int i = (digits - 1) * Global.skinScale.skinNumberOverlap;
+  float step = digitStep(nums, gm, s, overlap, 8);
   for (int k = 0; k < digits; k++) {
-    DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x + k * Global.skinScale.skinNumberOverlap * s * 2, y, s, color);
+    Texture2D *tex = resolveDigitTexture(nums, gm, nthDigit(n, digits - k - 1));
+    if (tex == nullptr)
+      continue;
+    DrawTextureCenter(tex, x + k * step, y, s, color);
   }
 }
 
-void DrawCNumbersRight(int n, float x, float y, float s, Color color) {
-  // I will need to fix this function but currently it works good enough
+void DrawCNumbersRight(int n, float x, float y, float s, Color color,
+                       Texture2D *nums, float overlap) {
   GameManager *gm = GameManager::getInstance();
-  int digits = log10(n) + 1;
+  if (gm == nullptr)
+    return;
+  if (nums == nullptr)
+    nums = gm->numbers;
+  int digits = 1;
   if (n <= 0) {
     n = 0;
-    digits = 1;
+  } else {
+    digits = (int)std::log10((double)n) + 1;
   }
-  int i = (digits - 1) * Global.skinScale.skinNumberOverlap;
+  float step = digitStep(nums, gm, s, overlap, 8);
   for (int k = 0; k < digits; k++) {
-    DrawTextureCenter(&gm->numbers[nthDigit(n, digits - k - 1)],
-                      x - (digits - k - 1) * Global.skinScale.skinNumberOverlap * s * 2,
-                      y, s, color);
+    Texture2D *tex = resolveDigitTexture(nums, gm, nthDigit(n, digits - k - 1));
+    if (tex == nullptr)
+      continue;
+    DrawTextureCenter(tex, x - (digits - k - 1) * step, y, s, color);
   }
 }
 

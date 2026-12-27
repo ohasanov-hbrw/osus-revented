@@ -12,6 +12,36 @@
 #include "msaaRenderTexture.hpp"
 #endif
 
+// osu! stable runs the slider ball at max(sliderVelocity / 150 * 60, 60) fps
+// relative to the slider's start time.
+static int sliderBallFrameIndex(GameManager *gm, double elapsedMs,
+                                double velocityPxPerMs) {
+  if (gm->sliderbFrameCount <= 0 || gm->sliderbFrames[0].id == 0)
+    return 0;
+  double fps = std::max(velocityPxPerMs * 400.0, 30.0); // make 30?
+  return (int)((long long)(std::max(0.0, elapsedMs) / 1000.0 * fps) %
+               gm->sliderbFrameCount);
+}
+
+static Texture2D *sliderBallFrame(GameManager *gm, int frameIndex) {
+  if (gm->sliderbFrameCount <= 0 || gm->sliderbFrames[0].id == 0)
+    return &gm->sliderb;
+  return &gm->sliderbFrames[std::clamp(frameIndex, 0, gm->sliderbFrameCount - 1)];
+}
+
+static Color sliderBallTint(Color fadedComboColour, float alpha) {
+  return Global.skinScale.allowSliderBallTint ? fadedComboColour : Fade(WHITE, alpha);
+}
+
+// Use frame 0's canvas width for all frames so animations with mixed padding
+// (e.g. sliderb0.png + sliderb00.png) don't jump in size between frames.
+static float sliderBallScale(GameManager *gm) {
+  int width = gm->sliderbFrameCount > 0 ? gm->sliderbFrames[0].width
+                                        : gm->sliderb.width;
+  return (gm->circlesize / std::max(1, width)) * 1.3f *
+         Global.skinScale.sliderb;
+}
+
 Color sliderBaseColour(const std::vector<short> &colour) {
   
   if (Global.coloredSliders){
@@ -2090,7 +2120,8 @@ void Slider::render() {
                     renderPoints[calPos].x - renderPoints[calPos - 1].x);
       angle = angle * 180 / PI;
     }
-    if (curRepeat % 2 == 0)
+    // Reverse passes travel along decreasing renderPoints indices.
+    if (curRepeat % 2 == 1)
       angle += 180;
     int ticksrendered = 0;
 
@@ -2139,10 +2170,16 @@ void Slider::render() {
       }
     }
 
-    DrawTextureRotate(&gm->sliderb, texturePositionSmooth.x,
+    lastBallFrame = sliderBallFrameIndex(
+        gm, gm->currentTime * 1000.0 - data.time,
+        sliderDuration > 0 ? (double)data.length / sliderDuration : 0.15);
+    Texture2D *ballTex = sliderBallFrame(gm, lastBallFrame);
+    lastBallAngle = angle;
+    lastBallFlip = Global.skinScale.sliderBallFlip && (curRepeat % 2 == 1);
+    DrawTextureRotate(ballTex, texturePositionSmooth.x,
                       texturePositionSmooth.y,
-                      (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, angle,
-                      Fade(renderColor, clampedFade));
+                      sliderBallScale(gm),
+                      angle, sliderBallTint(renderColor, clampedFade), lastBallFlip);
     if (followAnim > 0.001f)
       DrawTextureRotate(&gm->sliderfollow, texturePositionSmooth.x,
                         texturePositionSmooth.y,
@@ -2163,14 +2200,15 @@ void Slider::render() {
                       (gm->circlesize / (float)gm->hitCircle.width) * Global.skinScale.hitcircle, renderColor);
     DrawCNumbersCenter(data.comboNumber, data.x, data.y,
                        (gm->circlesize / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers,
-                       Fade(WHITE, clampedFade));
+                       Fade(WHITE, clampedFade), &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y,
                       (gm->circlesize / (float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay,
                       Fade(WHITE, clampedFade));
-    DrawTextureCenter(&gm->approachCircle, data.x, data.y,
-                      approachScale *
-                          (gm->circlesize / (float)gm->approachCircle.width) * Global.skinScale.approachcircle,
-                      renderColor);
+    if (!hideApproachCircle)
+      DrawTextureCenter(&gm->approachCircle, data.x, data.y,
+                        approachScale *
+                            (gm->circlesize / (float)gm->approachCircle.width) * Global.skinScale.approachcircle,
+                        renderColor);
 
   } else if (data.time + gm->gameFile.fade_in / 1.0f >
              gm->currentTime * 1000.0f) {
@@ -2210,7 +2248,7 @@ void Slider::render() {
                       renderColor);
     DrawCNumbersCenter(data.comboNumber, data.x, data.y,
                        (gm->circlesize / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers,
-                       Fade(WHITE, clampedFade2));
+                       Fade(WHITE, clampedFade2), &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y,
                       clip(scale, 1, 2) * gm->circlesize /
                           (float)gm->hitCircleOverlay.width * Global.skinScale.hitcircleoverlay,
@@ -2249,6 +2287,10 @@ void Slider::dead_render() {
   clampedFade3 = easeInOutCubic(clampedFade3);
   clampedFade3 = clampedFade3 * 0.7;
 
+  // Keep the ball and follow circle fading in lockstep with the slider body.
+  float bodyFade = (Global.meshSliders && Global.snakeOut) ? clampedFade3
+                                                           : clampedFade2;
+
   if (Global.meshSliders) {
     if (data.textureReady) {
       Global.sliderTexNeedDeleting = true;
@@ -2257,7 +2299,7 @@ void Slider::dead_render() {
         meshSnakeStart = draw;
         meshSnakeEnd = draw;
       }
-      renderMeshBody(Global.snakeOut ? clampedFade3 : clampedFade2, false);
+      renderMeshBody(bodyFade, false);
       float scale = (gm->currentTime * 1000.0f + gm->gameFile.fade_in / 2.0f -
                      data.time) /
                     (gm->gameFile.fade_in / 2.0f);
@@ -2273,19 +2315,18 @@ void Slider::dead_render() {
         renderColor = Fade(Color{(unsigned char)data.colour[0],
                                  (unsigned char)data.colour[1],
                                  (unsigned char)data.colour[2]},
-                           clampedFade2);
+                           bodyFade);
       else
-        renderColor = Fade(Color{255, 255, 255}, clampedFade2);
+        renderColor = Fade(Color{255, 255, 255}, bodyFade);
+      Texture2D *ballTex = sliderBallFrame(gm, lastBallFrame);
       DrawTextureRotate(
-          &gm->sliderb, x, y, (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, 0,
-          Fade(renderColor, Global.snakeOut
-                                ? clampedFade3
-                                : clampedFade2)); // need to save angle, TODO
+          ballTex, x, y, sliderBallScale(gm), lastBallAngle,
+          sliderBallTint(renderColor, bodyFade), lastBallFlip);
       if (followAnim > 0.001f) {
         DrawTextureRotate(&gm->sliderfollow, x, y,
                           (gm->circlesize / gm->sliderfollow.width) * 2.0f *
                               (0.7f + 0.3f * followAnim) * Global.skinScale.sliderfollow,
-                          0, Fade(WHITE, clampedFade2 * followAnim));
+                          lastBallAngle, Fade(WHITE, bodyFade * followAnim));
       }
 
       if (data.point == 0)
@@ -2387,9 +2428,9 @@ void Slider::dead_render() {
       renderColor = Fade(Color{(unsigned char)data.colour[0],
                                (unsigned char)data.colour[1],
                                (unsigned char)data.colour[2]},
-                         clampedFade2);
+                         bodyFade);
     else
-      renderColor = Fade(Color{255, 255, 255}, clampedFade2);
+      renderColor = Fade(Color{255, 255, 255}, bodyFade);
     // DrawTextureCenter(gm->hitCircle, x, y,
     // /*clip(scale/1.5f,1,2)**/gm->circlesize/gm->hitCircle.width ,
     // renderColor); DrawCNumbersCenter(data.comboNumber, data.x, data.y,
@@ -2403,15 +2444,16 @@ void Slider::dead_render() {
         DrawTextureCenter(gm->selectCircle, x, y,
     scale*gm->circlesize/gm->selectCircle.width*(gm->selectCircle.width/128.0f)
     , renderColor);*/
-    DrawTextureRotate(&gm->sliderb, x, y,
-                      (gm->circlesize / gm->sliderb.width) * 1.3f * Global.skinScale.sliderb, 0,
-                      Fade(renderColor, clampedFade2)); // need to save angle
+    Texture2D *ballTex = sliderBallFrame(gm, lastBallFrame);
+    DrawTextureRotate(ballTex, x, y,
+                      sliderBallScale(gm), lastBallAngle,
+                      sliderBallTint(renderColor, bodyFade), lastBallFlip);
 
     if (followAnim > 0.001f) {
       DrawTextureRotate(&gm->sliderfollow, x, y,
                         (gm->circlesize / gm->sliderfollow.width) * 2.0f *
                             (0.7f + 0.3f * followAnim) * Global.skinScale.sliderfollow,
-                        0, Fade(WHITE, clampedFade2 * followAnim));
+                        lastBallAngle, Fade(WHITE, bodyFade * followAnim));
     }
 
     if (data.point == 0)

@@ -24,6 +24,12 @@ class Slider : public HitObject{
         std::vector<Vector2> renderPoints; 
         std::vector<Vector2> edgePoints; 
 
+        float lastBallAngle = 0.0f;
+        bool lastBallFlip = false;
+        int lastBallFrame = 0;
+        bool hideApproachCircle = false;
+        // need to add animation framerate too
+
         double position = 0;
 
         Vector2 extraPosition;

@@ -1,8 +1,15 @@
 #include "settingsParser.hpp"
+#include "fs.hpp"
 #include "globals.hpp"
+#include "iniparser.hpp"
+#include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-
+#include <map>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 std::pair<std::string, std::string>
 parseLine(std::string line, bool hasSpaceBefore, bool hasSpaceAfter) {
@@ -10,10 +17,223 @@ parseLine(std::string line, bool hasSpaceBefore, bool hasSpaceAfter) {
   for (spliceLocation = 0; spliceLocation < line.size(); spliceLocation++)
     if (line[spliceLocation] == ':')
       break;
+  if (spliceLocation >= line.size())
+    return {"", ""};
   return make_pair(
       line.substr(0, spliceLocation - hasSpaceBefore),
       line.substr(spliceLocation + hasSpaceAfter + 1,
-                  line.size() - 1 - spliceLocation - hasSpaceAfter));
+                  line.size() > spliceLocation + 1 + hasSpaceAfter
+                      ? line.size() - 1 - spliceLocation - hasSpaceAfter
+                      : 0));
+}
+
+static std::string trimIni(std::string_view s) {
+  size_t a = 0;
+  while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n'))
+    a++;
+  size_t b = s.size();
+  while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n'))
+    b--;
+  return std::string(s.substr(a, b - a));
+}
+
+static std::map<std::string, std::vector<std::pair<std::string, std::string>>>
+readSectionedIni(const std::string &path) {
+  std::map<std::string, std::vector<std::pair<std::string, std::string>>> ini;
+  std::ifstream ifs(path);
+  if (!ifs.is_open())
+    return ini;
+  std::string section;
+  std::string line;
+  while (std::getline(ifs, line)) {
+    size_t comment = line.find("//");
+    if (comment != std::string::npos)
+      line.erase(comment);
+    comment = line.find(';');
+    if (comment != std::string::npos)
+      line.erase(comment);
+    line = trimIni(line);
+    if (line.empty())
+      continue;
+    if (line.front() == '[' && line.back() == ']') {
+      section = trimIni(std::string_view(line).substr(1, line.size() - 2));
+      continue;
+    }
+    if (section.empty())
+      continue;
+    size_t pos = line.find_first_of(":=");
+    if (pos == std::string::npos)
+      continue;
+    std::string key = trimIni(std::string_view(line).substr(0, pos));
+    std::string val = trimIni(std::string_view(line).substr(pos + 1));
+    if (!key.empty())
+      ini[section].push_back({key, val});
+  }
+  return ini;
+}
+
+static std::vector<std::pair<std::string, float *>>
+skinScaleEntries(Globals::SkinScale &s) {
+  return {
+      {"skinScale_hitcircle", &s.hitcircle},
+      {"skinScale_hitcircleoverlay", &s.hitcircleoverlay},
+      {"skinScale_approachcircle", &s.approachcircle},
+      {"skinScale_reverseArrow", &s.reverseArrow},
+      {"skinScale_sliderb", &s.sliderb},
+      {"skinScale_sliderfollow", &s.sliderfollow},
+      {"skinScale_sliderScorePoint", &s.sliderScorePoint},
+      {"skinScale_hit0", &s.hit0},
+      {"skinScale_hit50", &s.hit50},
+      {"skinScale_hit100", &s.hit100},
+      {"skinScale_hit300", &s.hit300},
+      {"skinScale_spinnerBottom", &s.spinnerBottom},
+      {"skinScale_spinnerTop", &s.spinnerTop},
+      {"skinScale_spinnerCircle", &s.spinnerCircle},
+      {"skinScale_spinnerMetre", &s.spinnerMetre},
+      {"skinScale_spinnerApproach", &s.spinnerApproach},
+      {"skinScale_spinnerBack", &s.spinnerBack},
+      {"skinScale_numbers", &s.numbers},
+      {"skinScale_cursor", &s.cursor},
+      {"skinScale_spinnerMeterOffset", &s.spinnerMeterOffset},
+      {"skinScale_skinHitCircleOverlap", &s.skinHitCircleOverlap},
+      {"skinScale_skinComboOverlap", &s.skinComboOverlap},
+      {"skinScale_skinScoreOverlap", &s.skinScoreOverlap},
+  };
+}
+
+std::string resolveSkinPath(const std::string &skinPath) {
+  std::string p = skinPath.empty() ? Global.skinPath : skinPath;
+  if (p.empty())
+    p = "resources/skin";
+  if (p.front() == '/' || p.find(":/") != std::string::npos ||
+      p.find(":\\") != std::string::npos)
+    return p;
+  return Global.GameBinaryPath + "/" + p;
+}
+
+std::vector<std::string> getAvailableSkins() {
+  std::vector<std::string> skins;
+  auto add = [&](const std::string &relative) {
+    if (!check_dir(resolveSkinPath(relative)))
+      return;
+    if (std::find(skins.begin(), skins.end(), relative) == skins.end())
+      skins.push_back(relative);
+  };
+
+  add("resources/default_skin");
+  add("resources/skin");
+
+  std::error_code ec;
+  std::string resourcesDir = resolveSkinPath("resources");
+  std::vector<std::string> baseDirs;
+  for (const auto &entry : std::filesystem::directory_iterator(resourcesDir, ec)) {
+    if (!entry.is_directory(ec))
+      continue;
+    std::string name = entry.path().filename().string();
+    if (name == "default_skin" || name == "skin" || name == "external")
+      continue;
+    if (std::filesystem::exists(entry.path() / "skin.ini", ec))
+      baseDirs.push_back("resources/" + name);
+  }
+  std::sort(baseDirs.begin(), baseDirs.end());
+  for (const auto &dir : baseDirs)
+    add(dir);
+
+  std::string externalDir = resolveSkinPath("resources/external");
+  std::vector<std::string> externalDirs;
+  for (const auto &entry : std::filesystem::directory_iterator(externalDir, ec)) {
+    if (entry.is_directory(ec))
+      externalDirs.push_back("resources/external/" + entry.path().filename().string());
+  }
+  std::sort(externalDirs.begin(), externalDirs.end());
+  for (const auto &dir : externalDirs)
+    add(dir);
+
+  return skins;
+}
+
+void applyIniFonts(const INISettings &ini) {
+  const auto &f = ini.fonts;
+  if (f.hasHitCirclePrefix) Global.skinHitCirclePrefix = f.hitCirclePrefix;
+  if (f.hasHitCircleOverlap) Global.skinScale.skinHitCircleOverlap = (float)f.hitCircleOverlap;
+  if (f.hasScorePrefix) Global.skinScorePrefix = f.scorePrefix;
+  if (f.hasScoreOverlap) Global.skinScale.skinScoreOverlap = (float)f.scoreOverlap;
+  if (f.hasComboPrefix) Global.skinComboPrefix = f.comboPrefix;
+  if (f.hasComboOverlap) Global.skinScale.skinComboOverlap = (float)f.comboOverlap;
+}
+
+void applyIniGeneral(const INISettings &ini) {
+  const auto &g = ini.general;
+  if (g.hasAllowSliderBallTint) Global.skinScale.allowSliderBallTint = g.allowSliderBallTint;
+  if (g.hasSliderBallFlip) Global.skinScale.sliderBallFlip = g.sliderBallFlip;
+  if (g.hasSliderBallFrames) Global.skinScale.sliderBallFrames = g.sliderBallFrames;
+}
+
+void applySkinSettings(const std::string &skinPath) {
+  std::string dir = resolveSkinPath(skinPath);
+  Global.skinScale.sliderBallFlip = true;
+  Global.skinScale.allowSliderBallTint = false;
+  Global.skinScale.sliderBallFrames = 0;
+  Global.skinScale = Globals::SkinScale();
+  Global.skinHitCirclePrefix = "default";
+  Global.skinScorePrefix = "score";
+  Global.skinComboPrefix = "score";
+  Global.skinScale.skinHitCircleOverlap = 18.0f;
+  Global.skinScale.skinComboOverlap = 0.0f;
+  Global.skinScale.skinScoreOverlap = 0.0f;
+
+  std::string skinIni = dir + "/skin.ini";
+  if (checkIfExists(skinIni.c_str())) {
+    INISettings ini = loadSkinIni(skinIni);
+    applyIniFonts(ini);
+    applyIniGeneral(ini);
+  }
+
+  auto ini = readSectionedIni(dir + "/skinSettings.ini");
+  auto scaleIt = ini.find("SkinScale");
+  if (scaleIt != ini.end()) {
+    for (const auto &[key, value] : scaleIt->second) {
+      for (const auto &[field, ptr] : skinScaleEntries(Global.skinScale)) {
+        if (key == field) {
+          try {
+            *ptr = std::stof(value);
+          } catch (const std::exception &) {
+          }
+          break;
+        }
+      }
+    }
+  }
+  auto fontsIt = ini.find("Fonts");
+  if (fontsIt != ini.end()) {
+    for (const auto &[key, value] : fontsIt->second) {
+      if (key == "HitCirclePrefix" && !value.empty())
+        Global.skinHitCirclePrefix = value;
+      else if (key == "ScorePrefix" && !value.empty())
+        Global.skinScorePrefix = value;
+      else if (key == "ComboPrefix" && !value.empty())
+        Global.skinComboPrefix = value;
+    }
+  }
+}
+
+bool saveSkinSettings(const std::string &skinPath) {
+  std::string dir = resolveSkinPath(skinPath);
+  std::string target = dir + "/skinSettings.ini";
+  std::ofstream ofs(target);
+  if (!ofs.is_open()) {
+    std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
+              << "Failed to open skin settings for write: " << target << std::endl;
+    return false;
+  }
+  ofs << "[SkinScale]\n";
+  for (const auto &[field, ptr] : skinScaleEntries(Global.skinScale))
+    ofs << field << ":" << *ptr << "\n";
+  ofs << "\n[Fonts]\n";
+  ofs << "HitCirclePrefix:" << Global.skinHitCirclePrefix << "\n";
+  ofs << "ScorePrefix:" << Global.skinScorePrefix << "\n";
+  ofs << "ComboPrefix:" << Global.skinComboPrefix << "\n";
+  return true;
 }
 
 void parseSettings() {
@@ -23,21 +243,21 @@ void parseSettings() {
     std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
               << "Settings ini opened.\n";
     while (std::getline(ifs, line)) {
+      if (!line.empty() && line.back() == 13)
+        line.pop_back();
+      if (line.empty())
+        continue;
       std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m" << "Parsing settings"
                 << line << std::endl;
-      if (line[line.size() - 1] == 13)
-        line.pop_back();
-      if (line[0] == '[' and line[line.size() - 1] == ']') {
+      if (line[0] == '[' and line.back() == ']') {
         if (line == "[Settings]") {
           std::string subLine;
           while (std::getline(ifs, subLine)) {
-            if (subLine.size() == 0)
-              break;
-            if (subLine[subLine.size() - 1] == 13)
+            if (!subLine.empty() && subLine.back() == 13)
               subLine.pop_back();
-            if (subLine.size() == 0)
+            if (subLine.empty())
               break;
-            if (subLine[0] == '/' and subLine[1] == '/')
+            if (subLine.size() >= 2 && subLine[0] == '/' && subLine[1] == '/')
               continue;
             try {
               std::pair<std::string, std::string> keyValue =
@@ -49,159 +269,68 @@ void parseSettings() {
                           << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "BackgroundR") {
                 Global.Background.r = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set BackgroundR to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "BackgroundG") {
                 Global.Background.g = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set BackgroundG to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "BackgroundB") {
                 Global.Background.b = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set BackgroundB to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "BackgroundA") {
                 Global.Background.a = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set BackgroundA to: "
-                          << std::stoi(keyValue.second) << std::endl;
-              } else if (keyValue.first == "skinScale_skinNumberOverlap") {
-                Global.skinScale.skinNumberOverlap = std::stod(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set skinScale_skinNumberOverlap to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "FPS") {
                 Global.FPS = (int)std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set FPS to: " << std::stof(keyValue.second)
-                          << std::endl;
               } else if (keyValue.first == "TPS") {
                 Global.TPS = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set TPS to: " << std::stoi(keyValue.second)
-                          << std::endl;
               } else if (keyValue.first == "offset") {
                 Global.offsetTime = (int)std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set offset to: " << std::stof(keyValue.second)
-                          << std::endl;
               } else if (keyValue.first == "maxSliderSize") {
                 Global.maxSliderSize = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set maxSliderSize to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "extraJudgementTime") {
                 Global.extraJudgementTime = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set extraJudgementTime to: "
-                          << std::stof(keyValue.second) << std::endl;
               } else if (keyValue.first == "MouseBlur") {
                 Global.MouseBlur = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set MouseBlur to: " << std::stoi(keyValue.second)
-                          << std::endl;
               } else if (keyValue.first == "Path") {
                 Global.Path = keyValue.second;
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set Path to: " << keyValue.second << std::endl;
               } else if (keyValue.first == "BeatmapLocation") {
                 Global.BeatmapLocation = keyValue.second;
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set BeatmapLocation to: " << keyValue.second
-                          << std::endl;
               } else if (keyValue.first == "GameBinaryPath") {
                 Global.GameBinaryPath = keyValue.second;
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set GameBinaryPath to: " << keyValue.second
-                          << std::endl;
               } else if (keyValue.first == "selectedPath") {
                 Global.selectedPath = keyValue.second;
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set selectedPath to: " << keyValue.second
-                          << std::endl;
               } else if (keyValue.first == "CurrentLocation") {
                 Global.CurrentLocation = keyValue.second;
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set CurrentLocation to: " << keyValue.second
-                          << std::endl;
+              } else if (keyValue.first == "skinPath") {
+                Global.skinPath = keyValue.second;
               } else if (keyValue.first == "MouseTrailSize") {
                 Global.MouseTrailSize = std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set MouseTrailSize to: "
-                          << std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "masterVolume") {
                 Global.masterVolume = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set masterVolume to: " << Global.masterVolume
-                          << std::endl;
               } else if (keyValue.first == "volume") {
                 Global.volume = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set volume to: " << std::stof(keyValue.second)
-                          << std::endl;
               } else if (keyValue.first == "hitVolume") {
                 Global.hitVolume = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set hitVolume to: " << Global.hitVolume
-                          << std::endl;
               } else if (keyValue.first == "enableMouse") {
                 Global.enableMouse = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set enableMouse to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "sliderTexSize") {
                 Global.sliderTexSize = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set sliderTexSize to: "
-                          << std::stof(keyValue.second) << std::endl;
               } else if (keyValue.first == "legacyRender") {
                 Global.legacyRender = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set legacyRender to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "meshSliders") {
                 Global.meshSliders = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set meshSliders to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "useTopScreen") {
                 Global.useTopScreen = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set useTopScreen to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "touchScreenTouchEnabled") {
-                Global.touchScreenTouchEnabled =
-                    (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set touchScreenTouchEnabled to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
+                Global.touchScreenTouchEnabled = (bool)std::stoi(keyValue.second);
               } else if (keyValue.first == "snakeIn") {
                 Global.snakeIn = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set snakeIn to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "snakeOut") {
                 Global.snakeOut = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set snakeOut to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "coloredSliders") {
                 Global.coloredSliders = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set coloredSliders to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
               } else if (keyValue.first == "flatSliders") {
                 Global.flatSliders = (bool)std::stoi(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set flatSliders to: "
-                          << (bool)std::stoi(keyValue.second) << std::endl;
+              } else if (keyValue.first == "coloredBorder") {
+                Global.coloredBorder = (bool)std::stoi(keyValue.second);
               } else if (keyValue.first == "adaptiveRdpThreshold") {
                 Global.adaptiveRdpThreshold = std::stof(keyValue.second);
-                std::cout << "\e[1;38;5;21m[SET] \e[38;5;236m"
-                          << "set adaptiveRdpThreshold to: "
-                          << Global.adaptiveRdpThreshold << std::endl;
               } else if (keyValue.first == "meshBorderPortion") {
                 Global.meshBorderPortion = std::stof(keyValue.second);
               } else if (keyValue.first == "meshOpacityEdge") {
@@ -210,51 +339,11 @@ void parseSettings() {
                 Global.meshOpacityCentre = std::stof(keyValue.second);
               } else if (keyValue.first == "meshShadowAlpha") {
                 Global.meshShadowAlpha = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hitcircle") {
-                Global.skinScale.hitcircle = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hitcircleoverlay") {
-                Global.skinScale.hitcircleoverlay = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_approachcircle") {
-                Global.skinScale.approachcircle = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_reverseArrow") {
-                Global.skinScale.reverseArrow = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_sliderb") {
-                Global.skinScale.sliderb = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_sliderfollow") {
-                Global.skinScale.sliderfollow = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_sliderScorePoint") {
-                Global.skinScale.sliderScorePoint = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hit0") {
-                Global.skinScale.hit0 = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hit50") {
-                Global.skinScale.hit50 = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hit100") {
-                Global.skinScale.hit100 = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_hit300") {
-                Global.skinScale.hit300 = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerBottom") {
-                Global.skinScale.spinnerBottom = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerTop") {
-                Global.skinScale.spinnerTop = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerCircle") {
-                Global.skinScale.spinnerCircle = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerMetre") {
-                Global.skinScale.spinnerMetre = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerApproach") {
-                Global.skinScale.spinnerApproach = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerBack") {
-                Global.skinScale.spinnerBack = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_numbers") {
-                Global.skinScale.numbers = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_cursor") {
-                Global.skinScale.cursor = std::stof(keyValue.second);
-              } else if (keyValue.first == "skinScale_spinnerMeterOffset") {
-                Global.skinScale.spinnerMeterOffset = std::stof(keyValue.second);
               }
-            } catch (const std::exception& e) {
-                std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
-                << "Failed parsing the settings.ini file: " << e.what() << " in " << subLine
-                << std::endl;
+            } catch (const std::exception &e) {
+              std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
+                        << "Failed parsing the settings.ini file: " << e.what()
+                        << " in " << subLine << std::endl;
             }
           }
           break;
@@ -262,6 +351,8 @@ void parseSettings() {
       }
     }
   }
+  // Per-skin scale/overlap/font overrides live in <skinPath>/skinSettings.ini.
+  applySkinSettings(Global.skinPath);
   return;
 }
 
@@ -279,8 +370,7 @@ bool saveSettings(const std::string &path) {
   ofs << "BackgroundG:" << (int)Global.Background.g << "\n";
   ofs << "BackgroundB:" << (int)Global.Background.b << "\n";
   ofs << "BackgroundA:" << (int)Global.Background.a << "\n";
-  ofs << "skinScale_skinNumberOverlap:" << Global.skinScale.skinNumberOverlap << "\n";
-  ofs << "skinScale_spinnerMeterOffset:" << Global.skinScale.spinnerMeterOffset << "\n";
+  ofs << "skinPath:" << Global.skinPath << "\n";
   ofs << "FPS:" << Global.FPS << "\n";
   ofs << "TPS:" << Global.TPS << "\n";
   ofs << "offset:" << Global.offsetTime << "\n";
@@ -301,30 +391,12 @@ bool saveSettings(const std::string &path) {
   ofs << "snakeOut:" << (Global.snakeOut ? 1 : 0) << "\n";
   ofs << "coloredSliders:" << (Global.coloredSliders ? 1 : 0) << "\n";
   ofs << "flatSliders:" << (Global.flatSliders ? 1 : 0) << "\n";
+  ofs << "coloredBorder:" << (Global.coloredBorder ? 1 : 0) << "\n";
   ofs << "adaptiveRdpThreshold:" << Global.adaptiveRdpThreshold << "\n";
   ofs << "meshBorderPortion:" << Global.meshBorderPortion << "\n";
   ofs << "meshOpacityEdge:" << Global.meshOpacityEdge << "\n";
   ofs << "meshOpacityCentre:" << Global.meshOpacityCentre << "\n";
   ofs << "meshShadowAlpha:" << Global.meshShadowAlpha << "\n";
-  ofs << "skinScale_hitcircle:" << Global.skinScale.hitcircle << "\n";
-  ofs << "skinScale_hitcircleoverlay:" << Global.skinScale.hitcircleoverlay << "\n";
-  ofs << "skinScale_approachcircle:" << Global.skinScale.approachcircle << "\n";
-  ofs << "skinScale_reverseArrow:" << Global.skinScale.reverseArrow << "\n";
-  ofs << "skinScale_sliderb:" << Global.skinScale.sliderb << "\n";
-  ofs << "skinScale_sliderfollow:" << Global.skinScale.sliderfollow << "\n";
-  ofs << "skinScale_sliderScorePoint:" << Global.skinScale.sliderScorePoint << "\n";
-  ofs << "skinScale_hit0:" << Global.skinScale.hit0 << "\n";
-  ofs << "skinScale_hit50:" << Global.skinScale.hit50 << "\n";
-  ofs << "skinScale_hit100:" << Global.skinScale.hit100 << "\n";
-  ofs << "skinScale_hit300:" << Global.skinScale.hit300 << "\n";
-  ofs << "skinScale_spinnerBottom:" << Global.skinScale.spinnerBottom << "\n";
-  ofs << "skinScale_spinnerTop:" << Global.skinScale.spinnerTop << "\n";
-  ofs << "skinScale_spinnerCircle:" << Global.skinScale.spinnerCircle << "\n";
-  ofs << "skinScale_spinnerMetre:" << Global.skinScale.spinnerMetre << "\n";
-  ofs << "skinScale_spinnerApproach:" << Global.skinScale.spinnerApproach << "\n";
-  ofs << "skinScale_spinnerBack:" << Global.skinScale.spinnerBack << "\n";
-  ofs << "skinScale_numbers:" << Global.skinScale.numbers << "\n";
-  ofs << "skinScale_cursor:" << Global.skinScale.cursor << "\n";
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m" << "Saved settings to " << target << std::endl;
   return true;
 }

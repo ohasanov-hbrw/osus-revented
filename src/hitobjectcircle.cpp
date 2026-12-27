@@ -69,7 +69,7 @@ void Circle::render(){
     
     // Render all of the textures and the circle number
     DrawTextureCenter(&gm->hitCircle, data.x, data.y, (gm->circlesize/(float)gm->hitCircle.width) * Global.skinScale.hitcircle, renderColor);
-    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade));
+    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade), &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, (gm->circlesize/(float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay , Fade(WHITE,clampedFade));
     DrawTextureCenter(&gm->approachCircle, data.x, data.y, approachScale*(gm->circlesize/(float)gm->approachCircle.width) * Global.skinScale.approachcircle , renderColor);//renderColor);
 
@@ -107,7 +107,7 @@ void Circle::dead_render(){
 
     // Render the circle
     DrawTextureCenter(&gm->hitCircle, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircle.width * Global.skinScale.hitcircle , renderColor);
-    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade2));
+    DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade2), &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, clip(scale,1,2)*gm->circlesize/(float)gm->hitCircleOverlay.width * Global.skinScale.hitcircleoverlay , Fade(WHITE,clampedFade2));
     
     // Render the points icons

@@ -132,7 +132,8 @@ void Spinner::render(){
     if(gm->renderSpinnerCircle)
         DrawTextureRotate(&gm->spinnerCircle, data.x, data.y, (310.0f/gm->spinnerCircle.width) * Global.skinScale.spinnerCircle, renderAngle, Fade(spinnerColor, clampedFade));
     if(extra > 1){
-        DrawCNumbersCenter((extra - 1) * 1000, 320, 400, 1 * Global.skinScale.numbers, spinnerColor);
+        DrawCNumbersCenter((extra - 1) * 1000, 320, 400, 1 * Global.skinScale.numbers, spinnerColor,
+                           &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     }
 
 }

@@ -2,13 +2,16 @@
 #include "followpoint.hpp"
 #include "fs.hpp"
 #include "globals.hpp"
+#include "iniparser.hpp"
 #include "platformspesifics.hpp"
+#include "settingsParser.hpp"
 #include "raylib.h"
 #include "state.hpp"
 #include "time_util.hpp"
 #include "utils.hpp"
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <hitobject.hpp>
 #include <iostream>
 #include <math.h>
@@ -21,6 +24,123 @@
 // For some reason the clamp function didnt work so here is a manual one
 float GameManager::clip(float value, float min, float max) {
   return std::min(std::max(value, min), max);
+}
+
+// Load the three digit sets matching the active skin's [Fonts] prefixes:
+// HitCirclePrefix -> hitCircleNumbers[] (digits on hitobjects),
+// ComboPrefix     -> numbers[] (combo counter),
+// ScorePrefix     -> scoreNumbers[] (score counter).
+static void loadSkinNumberTextures(const std::string &dir,
+                                   const std::vector<std::string> &files,
+                                   Texture2D numbers[10],
+                                   Texture2D hitCircleNumbers[10],
+                                   Texture2D scoreNumbers[10],
+                                   bool onlyIfEmpty) {
+  const std::string comboPrefix = Global.skinComboPrefix;
+  const std::string hitPrefix = Global.skinHitCirclePrefix;
+  const std::string scorePrefix = Global.skinScorePrefix;
+
+  for (const auto &f : files) {
+    if (!IsFileExtension(f.c_str(), ".png"))
+      continue;
+    for (int j = 0; j < 10; j++) {
+      const std::string digit = std::to_string(j);
+      const bool comboMatch = f.rfind(comboPrefix + "-" + digit + ".", 0) == 0;
+      const bool hitMatch = !comboMatch &&
+                            f.rfind(hitPrefix + "-" + digit + ".", 0) == 0;
+      const bool scoreMatch = !comboMatch && !hitMatch &&
+                              f.rfind(scorePrefix + "-" + digit + ".", 0) == 0;
+      Texture2D *target = nullptr;
+      if (comboMatch) target = &numbers[j];
+      else if (hitMatch) target = &hitCircleNumbers[j];
+      else if (scoreMatch) target = &scoreNumbers[j];
+      if (target == nullptr)
+        continue;
+      if (onlyIfEmpty && IsTextureReady(target))
+        continue;
+      if (!onlyIfEmpty)
+        UnloadTexture(target);
+      *target = LoadTexture((dir + f).c_str());
+    }
+  }
+}
+
+// Load sliderb.png or numbered sliderb{n}.png frames (including zero-padded
+// names like sliderb00.png). Numbered frames take precedence over sliderb.png.
+static void loadSkinSliderBallFrames(
+    const std::string &dir, const std::vector<std::string> &files,
+    Texture2D frames[GameManager::MAX_SLIDERB_FRAMES], int &frameCount,
+    Texture2D &sliderbAlias, bool onlyIfEmpty) {
+  std::vector<std::pair<int, std::string>> numbered;
+  std::string single;
+  for (const auto &f : files) {
+    if (!IsFileExtension(f.c_str(), ".png"))
+      continue;
+    if (f == "sliderb.png") {
+      single = f;
+      continue;
+    }
+    if (f.rfind("sliderb", 0) != 0)
+      continue;
+    std::string rest = f.substr(7);
+    size_t dot = rest.find('.');
+    if (dot == std::string::npos)
+      continue;
+    std::string num = rest.substr(0, dot);
+    if (num.empty() ||
+        !std::all_of(num.begin(), num.end(),
+                     [](unsigned char c) { return std::isdigit(c); }))
+      continue;
+    try {
+      int idx = std::stoi(num);
+      if (idx >= 0 && idx < GameManager::MAX_SLIDERB_FRAMES)
+        numbered.push_back({idx, f});
+    } catch (const std::exception &) {
+    }
+  }
+  std::stable_sort(numbered.begin(), numbered.end(),
+                   [](const auto &a, const auto &b) { return a.first < b.first; });
+  if (onlyIfEmpty && frames[0].id != 0)
+    return; // first source with a ball wins (beatmap > skin > default_skin)
+
+  std::vector<std::string> chosen;
+  if (!numbered.empty()) {
+    // Deduplicate by numeric frame index (e.g. sliderb0 vs sliderb00),
+    // preferring the shortest filename so every frame uses one consistent set.
+    std::sort(numbered.begin(), numbered.end(),
+              [](const auto &a, const auto &b) {
+                if (a.first != b.first) return a.first < b.first;
+                return a.second.size() < b.second.size();
+              });
+    int lastIdx = -1;
+    for (const auto &p : numbered) {
+      if (p.first == lastIdx)
+        continue;
+      lastIdx = p.first;
+      chosen.push_back(p.second);
+    }
+  } else if (!single.empty()) {
+    chosen.push_back(single);
+  }
+
+  const int oldCount = frameCount;
+  const int count =
+      std::min<int>((int)chosen.size(), GameManager::MAX_SLIDERB_FRAMES);
+  for (int i = 0; i < count; i++) {
+    Texture2D &slot = frames[i];
+    if (!onlyIfEmpty)
+      UnloadTexture(&slot);
+    slot = LoadTexture((dir + chosen[i]).c_str());
+  }
+  if (!onlyIfEmpty) {
+    for (int i = count; i < oldCount; i++)
+      UnloadTexture(&frames[i]);
+  }
+  int ready = 0;
+  while (ready < count && IsTextureReady(&frames[ready]))
+    ready++;
+  frameCount = ready;
+  sliderbAlias = frameCount > 0 ? frames[0] : Texture2D{0};
 }
 
 GameManager *GameManager::inst_ = NULL;
@@ -762,10 +882,13 @@ void GameManager::render() {
   }
   change2 = clip(change2, 0.01, 25);
   float scale = clip((float)sqrt((float)change2), 0.0f, 5.0f) / 100;
+  const Texture2D &scoreDigit =
+      scoreNumbers[0].id != 0 ? scoreNumbers[0] : numbers[0];
   DrawCNumbersRight(animatedScore, 640 - 15 + (ScaleCordX(0) / Scale(1)),
-                    (15 + scale * (numbers[0].height / 4.0)) -
+                    (15 + scale * (scoreDigit.height / 4.0)) -
                         (ScaleCordY(0) / Scale(1)),
-                    0.5f + scale, Fade(WHITE, 0.8 - scale));
+                    0.5f + scale, Fade(WHITE, 0.8 - scale),
+                    &scoreNumbers[0], Global.skinScale.skinScoreOverlap);
 
   if (clickCombo > lastClickComboForPop) {
     comboPop = 1.0f;
@@ -782,7 +905,7 @@ void GameManager::render() {
                  (numbers[0].height * (comboScale - comboBaseScale)) / 8.0f;
   DrawCNumbersLeft(
       clickCombo, 15 - ((GetScreenWidth() - Scale(640))) / Scale(2) + (numbers[0].width * (comboScale - comboBaseScale)) / 8.0f,
-      comboY, comboScale, WHITE);
+      comboY, comboScale, WHITE, &numbers[0], Global.skinScale.skinComboOverlap);
 
   if (spawnedHitObjects == 0 &&
       gameFile.hitObjects[gameFile.hitObjects.size() - 1].time >
@@ -1065,6 +1188,7 @@ void GameManager::loadDefaultSkin(std::string filename) {
   currentComboIndex = 0;
   std::vector<std::string> files;
   files.clear();
+  applySkinSettings("resources/default_skin");
   Global.Path = Global.GameBinaryPath + "/resources/default_skin/";
   files = ls(".png");
 
@@ -1112,9 +1236,6 @@ void GameManager::loadDefaultSkin(std::string filename) {
       } else if (files[i].rfind("sliderfollowcircle.png", 0) == 0) {
         UnloadTexture(&sliderfollow);
         sliderfollow = LoadTexture((Global.Path + files[i]).c_str());
-      } else if (files[i].rfind("sliderb0.png", 0) == 0) {
-        UnloadTexture(&sliderb);
-        sliderb = LoadTexture((Global.Path + files[i]).c_str());
       } else if (files[i].rfind("reversearrow.png", 0) == 0) {
         UnloadTexture(&reverseArrow);
         reverseArrow = LoadTexture((Global.Path + files[i]).c_str());
@@ -1135,17 +1256,13 @@ void GameManager::loadDefaultSkin(std::string filename) {
       } else if (files[i].rfind("spinner-approachcircle.png", 0) == 0) {
         UnloadTexture(&spinnerApproachCircle);
         spinnerApproachCircle = LoadTexture((Global.Path + files[i]).c_str());
-      } else {
-        for (int j = 0; j < 10; j++) {
-          if (files[i].rfind(("default-" + (std::to_string(j)) + ".").c_str(),
-                             0) == 0) {
-            UnloadTexture(&numbers[j]);
-            numbers[j] = LoadTexture((Global.Path + files[i]).c_str());
-          }
-        }
       }
     }
   }
+  loadSkinNumberTextures(Global.Path, files, numbers, hitCircleNumbers,
+                         scoreNumbers, false);
+  loadSkinSliderBallFrames(Global.Path, files, sliderbFrames, sliderbFrameCount,
+                           sliderb, false);
 }
 
 void GameManager::loadGameSkin(std::string filename) {
@@ -1155,7 +1272,8 @@ void GameManager::loadGameSkin(std::string filename) {
 
   std::vector<std::string> files;
   files.clear();
-  Global.Path = Global.GameBinaryPath + "/resources/skin/";
+  applySkinSettings(Global.skinPath);
+  Global.Path = resolveSkinPath(Global.skinPath) + "/";
   files = ls(".png");
 
   std::sort(files.begin(), files.end(),
@@ -1202,9 +1320,6 @@ void GameManager::loadGameSkin(std::string filename) {
       } else if (files[i].rfind("sliderfollowcircle.png", 0) == 0) {
         UnloadTexture(&sliderfollow);
         sliderfollow = LoadTexture((Global.Path + files[i]).c_str());
-      } else if (files[i].rfind("sliderb0.png", 0) == 0) {
-        UnloadTexture(&sliderb);
-        sliderb = LoadTexture((Global.Path + files[i]).c_str());
       } else if (files[i].rfind("reversearrow.png", 0) == 0) {
         UnloadTexture(&reverseArrow);
         reverseArrow = LoadTexture((Global.Path + files[i]).c_str());
@@ -1225,23 +1340,25 @@ void GameManager::loadGameSkin(std::string filename) {
       } else if (files[i].rfind("spinner-approachcircle.png", 0) == 0) {
         UnloadTexture(&spinnerApproachCircle);
         spinnerApproachCircle = LoadTexture((Global.Path + files[i]).c_str());
-      } else {
-        for (int j = 0; j < 10; j++) {
-          if (files[i].rfind(("default-" + (std::to_string(j)) + ".").c_str(),
-                             0) == 0) {
-            UnloadTexture(&numbers[j]);
-            numbers[j] = LoadTexture((Global.Path + files[i]).c_str());
-          }
-        }
       }
     }
   }
+  loadSkinNumberTextures(Global.Path, files, numbers, hitCircleNumbers,
+                         scoreNumbers, false);
+  loadSkinSliderBallFrames(Global.Path, files, sliderbFrames, sliderbFrameCount,
+                           sliderb, false);
 }
 
 void GameManager::loadBeatmapSkin(std::string filename) {
   std::vector<std::string> files;
   files.clear();
   Global.Path = lastPath + '/';
+  std::string beatmapIniPath = Global.Path + "skin.ini";
+  if (checkIfExists(beatmapIniPath.c_str())) {
+    INISettings ini = loadSkinIni(beatmapIniPath);
+    applyIniFonts(ini);
+    applyIniGeneral(ini);
+  }
 
   files = ls(".png");
 
@@ -1291,9 +1408,6 @@ void GameManager::loadBeatmapSkin(std::string filename) {
       } else if (files[i].rfind("sliderfollowcircle.png", 0) == 0) {
         UnloadTexture(&sliderfollow);
         sliderfollow = LoadTexture((Global.Path + files[i]).c_str());
-      } else if (files[i].rfind("sliderb0.png", 0) == 0) {
-        UnloadTexture(&sliderb);
-        sliderb = LoadTexture((Global.Path + files[i]).c_str());
       } else if (files[i].rfind("reversearrow.png", 0) == 0) {
         UnloadTexture(&reverseArrow);
         reverseArrow = LoadTexture((Global.Path + files[i]).c_str());
@@ -1314,17 +1428,13 @@ void GameManager::loadBeatmapSkin(std::string filename) {
       } else if (files[i].rfind("spinner-approachcircle.png", 0) == 0) {
         UnloadTexture(&spinnerApproachCircle);
         spinnerApproachCircle = LoadTexture((Global.Path + files[i]).c_str());
-      } else {
-        for (int j = 0; j < 10; j++) {
-          if (files[i].rfind(("default-" + (std::to_string(j)) + ".").c_str(),
-                             0) == 0) {
-            UnloadTexture(&numbers[j]);
-            numbers[j] = LoadTexture((Global.Path + files[i]).c_str());
-          }
-        }
       }
     }
   }
+  loadSkinNumberTextures(Global.Path, files, numbers, hitCircleNumbers,
+                         scoreNumbers, false);
+  loadSkinSliderBallFrames(Global.Path, files, sliderbFrames, sliderbFrameCount,
+                           sliderb, false);
 }
 
 void GameManager::loadBeatmapSound(std::string filename) {}
@@ -2268,7 +2378,7 @@ void GameManager::loadGameTextures() {
     texLoadJ = 0;
     texLoadFiles.clear();
     texLoadBgFiles.clear();
-    texLoadLastPath = lastPath;
+    applySkinSettings(Global.skinPath);
   }
 
   if (texLoadStep == 0) {
@@ -2326,7 +2436,11 @@ void GameManager::loadGameTextures() {
     temprenderSpinnerMetre = false;
     temprenderSpinnerBack = false;
     if (!Global.settings.useDefaultSkin) {
-      Global.Path = texLoadLastPath + '/';
+      Global.Path = lastPath + '/';
+      // A skin.ini inside the beatmap folder overrides the active skin's [Fonts].
+      std::string beatmapIniPath = Global.Path + "skin.ini";
+      if (checkIfExists(beatmapIniPath.c_str()))
+        applyIniFonts(loadSkinIni(beatmapIniPath));
       texLoadFiles = ls(".png");
       std::sort(texLoadFiles.begin(), texLoadFiles.end(),
                 [](std::string_view first, std::string_view second) {
@@ -2365,8 +2479,6 @@ void GameManager::loadGameTextures() {
           if (!IsTextureReady(&sliderscorepoint)) sliderscorepoint = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("sliderfollowcircle.png", 0) == 0) {
           if (!IsTextureReady(&sliderfollow)) sliderfollow = LoadTexture((Global.Path + f).c_str());
-        } else if (f.rfind("sliderb0.png", 0) == 0) {
-          if (!IsTextureReady(&sliderb)) sliderb = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("reversearrow.png", 0) == 0) {
           if (!IsTextureReady(&reverseArrow)) reverseArrow = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("spinner-circle.png", 0) == 0) {
@@ -2380,16 +2492,15 @@ void GameManager::loadGameTextures() {
         } else if (f.rfind("spinner-approachcircle.png", 0) == 0) {
           if (!IsTextureReady(&spinnerApproachCircle)) spinnerApproachCircle = LoadTexture((Global.Path + f).c_str());
         } else {
-          for (int j = 0; j < 10; j++) {
-            if (f.rfind(("default-" + (std::to_string(j)) + ".").c_str(), 0) == 0) {
-              if (!IsTextureReady(&numbers[j])) numbers[j] = LoadTexture((Global.Path + f).c_str());
-            }
-          }
+          loadSkinNumberTextures(Global.Path, {f}, numbers, hitCircleNumbers,
+                                 scoreNumbers, true);
         }
       }
       texLoadI++;
       if (getGlobalTimer() - startMs > 32.0) return;
     }
+    loadSkinSliderBallFrames(Global.Path, texLoadFiles, sliderbFrames,
+                             sliderbFrameCount, sliderb, true);
     texLoadStep = 2;
     texLoadI = 0;
     texLoadFiles.clear();
@@ -2397,7 +2508,7 @@ void GameManager::loadGameTextures() {
 
   if (texLoadStep == 2) {
     if (texLoadFiles.empty() && texLoadI == 0) {
-      Global.Path = Global.GameBinaryPath + "/resources/skin/";
+      Global.Path = resolveSkinPath(Global.skinPath) + "/";
       texLoadFiles = ls(".png");
       std::sort(texLoadFiles.begin(), texLoadFiles.end(),
                 [](std::string_view first, std::string_view second) {
@@ -2431,8 +2542,6 @@ void GameManager::loadGameTextures() {
           if (!IsTextureReady(&sliderscorepoint)) sliderscorepoint = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("sliderfollowcircle.png", 0) == 0) {
           if (!IsTextureReady(&sliderfollow)) sliderfollow = LoadTexture((Global.Path + f).c_str());
-        } else if (f.rfind("sliderb0.png", 0) == 0) {
-          if (!IsTextureReady(&sliderb)) sliderb = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("reversearrow.png", 0) == 0) {
           if (!IsTextureReady(&reverseArrow)) reverseArrow = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("spinner-circle.png", 0) == 0) {
@@ -2446,16 +2555,15 @@ void GameManager::loadGameTextures() {
         } else if (f.rfind("spinner-approachcircle.png", 0) == 0) {
           if (!IsTextureReady(&spinnerApproachCircle)) spinnerApproachCircle = LoadTexture((Global.Path + f).c_str());
         } else {
-          for (int j = 0; j < 10; j++) {
-            if (f.rfind(("default-" + (std::to_string(j)) + ".").c_str(), 0) == 0) {
-              if (!IsTextureReady(&numbers[j])) numbers[j] = LoadTexture((Global.Path + f).c_str());
-            }
-          }
+          loadSkinNumberTextures(Global.Path, {f}, numbers, hitCircleNumbers,
+                                 scoreNumbers, true);
         }
       }
       texLoadI++;
       if (getGlobalTimer() - startMs > 32.0) return;
     }
+    loadSkinSliderBallFrames(Global.Path, texLoadFiles, sliderbFrames,
+                             sliderbFrameCount, sliderb, true);
     texLoadStep = 3;
     texLoadI = 0;
     texLoadFiles.clear();
@@ -2497,8 +2605,6 @@ void GameManager::loadGameTextures() {
           if (!IsTextureReady(&sliderscorepoint)) sliderscorepoint = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("sliderfollowcircle.png", 0) == 0) {
           if (!IsTextureReady(&sliderfollow)) sliderfollow = LoadTexture((Global.Path + f).c_str());
-        } else if (f.rfind("sliderb0.png", 0) == 0) {
-          if (!IsTextureReady(&sliderb)) sliderb = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("reversearrow.png", 0) == 0) {
           if (!IsTextureReady(&reverseArrow)) reverseArrow = LoadTexture((Global.Path + f).c_str());
         } else if (f.rfind("spinner-circle.png", 0) == 0) {
@@ -2512,16 +2618,15 @@ void GameManager::loadGameTextures() {
         } else if (f.rfind("spinner-approachcircle.png", 0) == 0) {
           if (!IsTextureReady(&spinnerApproachCircle)) spinnerApproachCircle = LoadTexture((Global.Path + f).c_str());
         } else {
-          for (int j = 0; j < 10; j++) {
-            if (f.rfind(("default-" + (std::to_string(j)) + ".").c_str(), 0) == 0) {
-              if (!IsTextureReady(&numbers[j])) numbers[j] = LoadTexture((Global.Path + f).c_str());
-            }
-          }
+          loadSkinNumberTextures(Global.Path, {f}, numbers, hitCircleNumbers,
+                                 scoreNumbers, true);
         }
       }
       texLoadI++;
       if (getGlobalTimer() - startMs > 32.0) return;
     }
+    loadSkinSliderBallFrames(Global.Path, texLoadFiles, sliderbFrames,
+                             sliderbFrameCount, sliderb, true);
     texLoadStep = 4;
   }
 
@@ -2535,20 +2640,24 @@ void GameManager::loadGameTextures() {
     SetTextureFilter(&hitCircleOverlay, TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(&hitCircle, TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(&sliderb, TEXTURE_FILTER_BILINEAR);
+    for (int i = 0; i < sliderbFrameCount; i++)
+      if (IsTextureReady(&sliderbFrames[i])) SetTextureFilter(&sliderbFrames[i], TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(&sliderin, TEXTURE_FILTER_POINT);
     SetTextureFilter(&sliderblank, TEXTURE_FILTER_POINT);
     SetTextureFilter(&sliderout, TEXTURE_FILTER_POINT);
     SetTextureFilter(&sliderscorepoint, TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(&reverseArrow, TEXTURE_FILTER_BILINEAR);
     for (int i = 0; i < 10; i++) {
-      SetTextureFilter(&numbers[i], TEXTURE_FILTER_BILINEAR);
+      if (IsTextureReady(&numbers[i])) SetTextureFilter(&numbers[i], TEXTURE_FILTER_BILINEAR);
+      if (IsTextureReady(&hitCircleNumbers[i])) SetTextureFilter(&hitCircleNumbers[i], TEXTURE_FILTER_BILINEAR);
+      if (IsTextureReady(&scoreNumbers[i])) SetTextureFilter(&scoreNumbers[i], TEXTURE_FILTER_BILINEAR);
     }
 
     backgroundTextures.data.clear();
     backgroundTextures.pos.clear();
     backgroundTextures.loaded.clear();
 
-    Global.Path = texLoadLastPath + '/';
+    Global.Path = lastPath + '/';
     texLoadBgFiles = ls(".png");
     std::vector<std::string> files2 = ls(".jpg");
     std::vector<std::string> files3 = ls(".jpeg");
@@ -2737,6 +2846,9 @@ void GameManager::unloadGameTextures() {
   UnloadTexture(&hit100);
   UnloadTexture(&hit50);
   UnloadTexture(&hit0);
+  for (int i = 0; i < MAX_SLIDERB_FRAMES; i++)
+    UnloadTexture(&sliderbFrames[i]);
+  sliderbFrameCount = 0;
   UnloadTexture(&sliderb);
   UnloadTexture(&sliderin);
   UnloadTexture(&sliderblank);
@@ -2755,6 +2867,8 @@ void GameManager::unloadGameTextures() {
 
   for (int i = 0; i < 10; i++) {
     UnloadTexture(&numbers[i]);
+    UnloadTexture(&hitCircleNumbers[i]);
+    UnloadTexture(&scoreNumbers[i]);
   }
   std::string key;
   for (std::map<std::string, Texture2D>::iterator it =

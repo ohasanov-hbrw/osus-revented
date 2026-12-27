@@ -80,13 +80,13 @@ Rectangle GetRaylibOriginR(Rectangle);
 //Draw a centered and scaled Texture
 //void DrawTextureCenter(Texture2D*, float, float, float, Color);
 //Draw centered and scaled combo numbers
-void DrawCNumbersCenter(int, float, float, float, Color);
+void DrawCNumbersCenter(int, float, float, float, Color, Texture2D *nums, float overlap);
 //lmao
 void DrawTextCenter(const char *, float, float, float, Color);
 void DrawTextLeft(const char *, float, float, float, Color);
 //Draw scaled combo numbers from left to right
-void DrawCNumbersLeft(int, float, float, float, Color);
-void DrawCNumbersRight(int n, float x, float y, float s, Color color);
+void DrawCNumbersLeft(int, float, float, float, Color, Texture2D *nums, float overlap);
+void DrawCNumbersRight(int n, float x, float y, float s, Color color, Texture2D *nums, float overlap);
 //Draw a centered, scaled and rotated Texture
 //void DrawTextureRotate(Texture2D, float, float, float, float, Color);
 //max trigo

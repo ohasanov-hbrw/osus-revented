@@ -1595,7 +1595,7 @@ void DrawTextureExDepth(Texture2D *texture, Vector2 position, float depth, float
     //C2D_Flush();  //test
 }
 
-void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color tint){
+void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color tint, bool flipX){
     if(tex->id == 0)
         return;
     C2D_Image image;
@@ -1610,7 +1610,8 @@ void DrawTextureRotate(Texture2D *tex, float x, float y, float s, float r, Color
 
     //DUNNO IF ROTATION IS GIVEN IN RADIANS BUT YEAH! FIRE IN THE HOLE!!
     //C2D_Prepare();
-    C2D_DrawImageAtRotated(image, ScaleCordX(x), ScaleCordY(y), 0, DEG2RAD*r, &c2dTint, Scale(s * tex->baseScale), Scale(s * tex->baseScale));
+    float scaleXY = Scale(s * tex->baseScale);
+    C2D_DrawImageAtRotated(image, ScaleCordX(x), ScaleCordY(y), 0, DEG2RAD*r, &c2dTint, flipX ? -scaleXY : scaleXY, scaleXY);
     //C2D_Flush();  //test
 }
 

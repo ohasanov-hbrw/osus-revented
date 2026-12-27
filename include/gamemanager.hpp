@@ -82,6 +82,9 @@ class GameManager{
 		Texture2D hit100 = {0};
 		Texture2D hit300 = {0};
 		Texture2D sliderb = {0};
+		static constexpr int MAX_SLIDERB_FRAMES = 64;
+		Texture2D sliderbFrames[MAX_SLIDERB_FRAMES] = {0};
+		int sliderbFrameCount = 0;
 		Texture2D sliderscorepoint = {0};
 		Texture2D sliderfollow = {0};
 		Texture2D reverseArrow = {0};
@@ -89,6 +92,8 @@ class GameManager{
 		Texture2D sliderblank = {0};
 		Texture2D sliderout = {0};
 		Texture2D numbers[10] = {0};
+		Texture2D hitCircleNumbers[10] = {0};
+		Texture2D scoreNumbers[10] = {0};
 		Texture2D spinnerBottom = {0};
 		Texture2D spinnerTop = {0};
 		Texture2D spinnerCircle = {0};
@@ -186,7 +191,6 @@ class GameManager{
 		int texLoadJ = 0;
 		std::vector<std::string> texLoadFiles;
 		std::vector<std::string> texLoadBgFiles;
-		std::string texLoadLastPath;
 
 		int lastClickComboForPop = 0;
 		float comboPop = 0.0f;

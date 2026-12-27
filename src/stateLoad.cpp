@@ -72,16 +72,17 @@ std::string shortName(const std::string &name, size_t maxChars = 24) {
 LoadMenu::LoadMenu() {
   const Color panel = LoadPanelColor();
 
-  title = TextBox({320, 48}, {560, 34}, {0, 0, 0, 0}, "Load Beatmap (.osz)",
+  title = TextBox({320, 48}, {560, 34}, {0, 0, 0, 0}, "Load Beatmap / Skin (.osz / .osk)",
                   LOAD_ACCENT, MenuFontSize(22), 64);
   description = TextBox({320, 84}, {560, 28}, {0, 0, 0, 0},
-                        "Select a .OSZ file, then press Select to extract it.",
+                        "Select a .OSZ or .OSK, then press Select.",
                         WHITE, MenuFontSize(14), 120);
   bg = TextBox({320, 240}, {600, 440}, panel, "", WHITE, MenuFontSize(20), 10);
   // Height is an exact multiple of the row height so there is no dead space.
-  dir_list = SelectableList({320, 250}, {560, 250}, LOAD_ROW, ls(".osz"), WHITE,
+  dir_list = SelectableList({320, 250}, {560, 250}, LOAD_ROW, {}, WHITE,
                             MenuFontSize(16), 25, 60);
   dir_list.scrollWithoutHover = true;
+  rebuildDirList();
   back = Button({250, 408}, {120, 40}, LOAD_ACCENT, "Back", BLACK,
                 MenuFontSize(20));
   select = Button({390, 408}, {120, 40}, LOAD_ACCENT, "Select", BLACK,
@@ -96,9 +97,23 @@ LoadMenu::LoadMenu() {
   statusUntil = 0.0;
 }
 
+static bool hasExtension(const std::string &name, const std::string &ext) {
+  if (name.size() < ext.size())
+    return false;
+  std::string lower = name.substr(name.size() - ext.size());
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return (char)std::tolower(c); });
+  return lower == ext;
+}
+
 void LoadMenu::rebuildDirList() {
   dir_list.objects.clear();
-  dir_list.text = ls(".osz");
+  std::vector<std::string> entries = ls(".osz");
+  for (const auto &item : ls(".osk")) {
+    if (std::find(entries.begin(), entries.end(), item) == entries.end())
+      entries.push_back(item);
+  }
+  dir_list.text = entries;
   dir_list.selectedindex = 0;
   dir_list.renderindex1 = 0;
   dir_list.renderindex2 = 0;
@@ -195,8 +210,13 @@ void LoadMenu::update() {
           pending = Pending::Extract;
           selectedPath = Global.Path + '/' + entryText;
           std::string base = get_without_ext(selectedPath);
-          finalPath = correct_path_notation(Global.GameBinaryPath +
-                                            "/beatmaps/" + base);
+          if (hasExtension(entryText, ".osk")) {
+            finalPath = correct_path_notation(Global.GameBinaryPath +
+                                              "/resources/external/" + base);
+          } else {
+            finalPath = correct_path_notation(Global.GameBinaryPath +
+                                              "/beatmaps/" + base);
+          }
         }
       } else {
         emptySelection = true;
@@ -230,12 +250,13 @@ void LoadMenu::update() {
 
   if (pending == Pending::None) {
     if (emptySelection)
-      report("Select a .osz file first", LOAD_ERROR);
+      report("Select a .osz or .osk file first", LOAD_ERROR);
     return;
   }
   if (pending != Pending::Extract)
     return;
 
+  const bool isSkin = hasExtension(selectedPath, ".osk");
   std::string base = get_without_ext(selectedPath);
   bool already = check_dir(finalPath) != 0;
   ExtractStats stats;
@@ -244,6 +265,8 @@ void LoadMenu::update() {
   Global.doingTimeConsumingOp = true;
 
   if (!already) {
+    if (isSkin)
+      create_dir(Global.GameBinaryPath + "/resources/external");
     create_dir(finalPath);
     zipRes = zip_extract(selectedPath.c_str(), finalPath.c_str(),
                          countExtractedEntry, &stats);
@@ -254,6 +277,13 @@ void LoadMenu::update() {
     std::filesystem::remove_all(finalPath, ec);
     report("Extraction failed (code " + std::to_string(zipRes) + ")",
            LOAD_ERROR);
+  } else if (isSkin) {
+    if (already) {
+      report("Skin already imported: " + shortName(base), LOAD_WARN);
+    } else {
+      report("Imported skin: " + shortName(base),
+             LOAD_SUCCESS);
+    }
   } else {
     buildFileMap(finalPath);
     decideNamesForSets();

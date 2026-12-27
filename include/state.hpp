@@ -218,6 +218,31 @@ public:
   void textureOps() override;
 };
 
+class SkinSelectorMenu : public State {
+private:
+  Button back;
+  Button selectButton;
+  ClickableObject topBar;
+  ClickableObject bottomCard;
+  TextBox title;
+  TextBox description;
+  TextBoxSmart info;
+  SelectableList skinList;
+  std::vector<std::string> skins;
+  std::string infoFormatted;
+  std::string statusText;
+
+  void rebuildList();
+
+public:
+  SkinSelectorMenu();
+  void init() override;
+  void render() override;
+  void update() override;
+  void unload() override;
+  void textureOps() override;
+};
+
 class SkinScaleMenu : public State {
 private:
   Button back;

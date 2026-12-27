@@ -219,8 +219,13 @@ struct Globals {
     // Number of trailing objects behind the Mouse
     int MouseBlur = 20;
     // Offset between the number textures of a skin
-    
-    // Define some commonly used keys 
+    std::string skinHitCirclePrefix = "default";
+    std::string skinScorePrefix = "score";
+    std::string skinComboPrefix = "score";
+    // Active skin directory, relative to GameBinaryPath (persisted in settings.ini)
+    std::string skinPath = "resources/skin";
+
+    // Define some commonly used keys
     #ifdef THREEDS_BUILD
         int AUDIO_SETUP_KEY = KEY_SELECT;
         int GO_BACK_KEY = KEY_B;
@@ -381,7 +386,12 @@ struct Globals {
         float numbers = 1.0f;
         float cursor = 1.0f;
         float spinnerMeterOffset = 0.0f;
-        float skinNumberOverlap = 18;
+        float skinHitCircleOverlap = 18;
+        float skinComboOverlap = 0;
+        float skinScoreOverlap = 0;
+        bool sliderBallFlip = true;
+        bool allowSliderBallTint = false;
+        int sliderBallFrames = 0;
     } skinScale;
     
     // IDK honestly, this does something important

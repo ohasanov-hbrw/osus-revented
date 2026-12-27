@@ -107,20 +107,197 @@ Texture2D loadPreviewTexFromDir(const std::string &dir,
 }
 
 Texture2D loadPreviewTex(const char *filename) {
-  Texture2D t;
-  std::string def = Global.GameBinaryPath + "/resources/skin/";
-  t = loadPreviewTexFromDir(def, filename);
-  if(t.id == 0){
-    def = Global.GameBinaryPath + "/resources/default_skin/";
-    t = loadPreviewTexFromDir(def, filename);
+  Texture2D t = loadPreviewTexFromDir(resolveSkinPath(Global.skinPath) + "/", filename);
+  if (t.id == 0) {
+    t = loadPreviewTexFromDir(Global.GameBinaryPath + "/resources/skin/", filename);
+  }
+  if (t.id == 0) {
+    t = loadPreviewTexFromDir(Global.GameBinaryPath + "/resources/default_skin/", filename);
   }
   return t;
+}
+
+static Texture2D loadPreviewNumberTex(int digit, const std::string &prefix) {
+  const std::string d = std::to_string(digit);
+  const std::string candidates[] = {
+      prefix + "-" + d + ".png",
+      "default-" + d + ".png",
+  };
+  for (const auto &name : candidates) {
+    Texture2D t = loadPreviewTex(name.c_str());
+    if (t.id != 0)
+      return t;
+  }
+  return Texture2D{0};
 }
 
 
 void drawGuideOnTopCircle(float x, float y, float diameter, Color c) {
   drawGuideCircle(x, y, diameter, c);
 }
+
+// ---------------------------- Skin selector ----------------------------
+
+SkinSelectorMenu::SkinSelectorMenu() {}
+
+void SkinSelectorMenu::rebuildList() {
+  skins = getAvailableSkins();
+  skinList.objects.clear();
+  skinList.text.clear();
+
+  constexpr std::string_view kPrefix = "resources/";
+  for (const auto &skin : skins) {
+    std::string_view label = skin;
+    if (label.substr(0, kPrefix.size()) == kPrefix) {
+      label.remove_prefix(kPrefix.size());
+    }
+    skinList.text.emplace_back(label);
+  }
+
+  skinList.init();
+  skinList.scrollWithoutHover = true;
+  if (skinList.selectedindex >= (int)skins.size())
+    skinList.selectedindex = 0;
+  infoFormatted.clear();
+}
+
+void SkinSelectorMenu::init() {
+  initializationStage = STATE_UNINITIALIZED;
+  Global.NeedForBackgroundClear = true;
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
+  float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
+
+  setupCards(topBar, bottomCard);
+  title = TextBox({rightMostX - 270, bottomMostY - 30}, {620, 34}, {0, 0, 0, 0},
+                  "Skin Selector", WHITE, MenuFontSize(40), 2000);
+  description = TextBox({320, topMostY + 48}, {620, 40}, WHITE,
+                        " Select a skin. Its skin.ini [Fonts] and skinSettings.ini are loaded. ",
+                        {0, 0, 0, 0}, MenuFontSize(20), 2000);
+  info.SetFontSize(MenuFontSize(20));
+  info.SetSpacing(2);
+  info.SetWrapWords(true);
+  info.SetBox((Rectangle){leftMostX + 20, topMostY + 80,
+                          (rightMostX - 330) - (leftMostX + 20),
+                          (bottomMostY - topMostY) - 120});
+
+  back = Button({leftMostX + 15, bottomMostY - 15}, {20, 20},
+                {0xAA, 0x00, 0xAA, 192}, "x", BLACK, 20);
+  selectButton = Button({rightMostX - 105/2. - 10, bottomMostY - 10 - 20}, {105, 40},
+                        {0xAA, 0x00, 0xAA, 192}, (char *)"Select", BLACK,
+                        MenuFontSize(20));
+  skinList = SelectableList({rightMostX - 310/2., 240}, {300, 300},
+                            {72, 52, 92, 220}, {}, WHITE, MenuFontSize(16),
+                            26, 60);
+  rebuildList();
+  statusText.clear();
+  initializationStage = STATE_INITIALIZED;
+}
+
+void SkinSelectorMenu::render() {
+  if (initializationStage != STATE_INITIALIZED)
+    return;
+  MutexLock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
+  topBar.render();
+  bottomCard.render();
+  title.render();
+  description.render();
+  info.Draw(HAlign::Left, VAlign::Top, WHITE);
+  skinList.render();
+  back.render();
+  selectButton.render();
+  MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
+}
+
+void SkinSelectorMenu::update() {
+  if (initializationStage != STATE_INITIALIZED)
+    return;
+  MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
+  float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
+
+  if(Global.Wheel)
+    statusText = "";
+  if (Global.ScaleUpdated) {
+    updateCards(topBar, bottomCard);
+    title.position = {rightMostX - 270, bottomMostY - 30};
+    title.size = {620, 34};
+    description.position = {320, topMostY + 48};
+    description.size = {620, 40};
+    info.SetBox((Rectangle){leftMostX + 20, topMostY + 80,
+                            (rightMostX - 330) - (leftMostX + 20),
+                            (bottomMostY - topMostY) - 120});
+    back.position = {leftMostX + 15, bottomMostY - 15};
+    selectButton.position = {rightMostX - 105/2. - 10, bottomMostY - 10 - 20};
+    skinList.position = {rightMostX - 310/2., 240};
+    skinList.size = {300, 300};
+    int prev = skinList.selectedindex;
+    rebuildList();
+    if (!skins.empty())
+      skinList.selectedindex = std::clamp(prev, 0, (int)skins.size() - 1);
+  }
+  description.focused = true;
+  description.update();
+
+  skinList.update();
+  selectButton.update();
+  back.update();
+
+  const char *selected =
+      (skinList.selectedindex >= 0 &&
+       skinList.selectedindex < (int)skins.size())
+          ? skins[skinList.selectedindex].c_str()
+          : "None";
+  char buffer[1024];
+  std::snprintf(buffer, sizeof(buffer),
+                "Skin Selector\n\nActive: %s\n\nSelected: %s\n\n%s\n\n",
+                Global.skinPath.c_str(), selected, statusText.c_str());
+  std::string text(buffer);
+  if (text != infoFormatted) {
+    infoFormatted = text;
+    info.SetText(text);
+  }
+
+  bool choose = selectButton.action;
+  selectButton.action = false;
+  bool leave = back.action || IsKeyPressed(Global.GO_BACK_KEY);
+  back.action = false;
+  MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+
+  if (choose && skinList.selectedindex >= 0 &&
+      skinList.selectedindex < (int)skins.size()) {
+    Global.skinPath = skins[skinList.selectedindex];
+    applySkinSettings(Global.skinPath);
+    saveSettings();
+    Global.GameTextures = TEXTUREOPS_START_LOADING;
+    statusText = "Applied skin: " + Global.skinPath;
+    infoFormatted.clear();
+  }
+
+  if (leave) {
+    MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
+    MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
+    Global.CurrentState->unload();
+    Global.CurrentState.reset(new SettingsMenu());
+    Global.CurrentState->init();
+    MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
+    MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
+  }
+}
+
+void SkinSelectorMenu::unload() {
+  initializationStage = STATE_UNINITIALIZED;
+  topBar.deinit();
+  bottomCard.deinit();
+  skinList.objects.clear();
+  info.Unload();
+  infoFormatted.clear();
+}
+
+void SkinSelectorMenu::textureOps() {}
 
 SkinScaleMenu::SkinScaleMenu() {}
 
@@ -144,6 +321,15 @@ void SkinScaleMenu::layoutRows() {
     r.maxV = 20.f;
     rows.push_back(r);
   };
+  auto addO = [&](const std::string &name, float *v) {
+    Row r;
+    r.name = name;
+    r.value = v;
+    r.step = 1.f;
+    r.minV = -512.f;
+    r.maxV = 1024.f;
+    rows.push_back(r);
+  };
   add("HitCircle", &Global.skinScale.hitcircle);
   add("HitCircleOverlay", &Global.skinScale.hitcircleoverlay);
   add("ApproachCircle", &Global.skinScale.approachcircle);
@@ -163,7 +349,9 @@ void SkinScaleMenu::layoutRows() {
   add("SpinnerMetre", &Global.skinScale.spinnerMetre);
   addC("SpinnerMeterOffset", &Global.skinScale.spinnerMeterOffset);
   add("Numbers", &Global.skinScale.numbers);
-  addC("SkinNumberOverlap", &Global.skinScale.skinNumberOverlap);
+  addO("HitCircleOverlap", &Global.skinScale.skinHitCircleOverlap);
+  addO("ComboOverlap", &Global.skinScale.skinComboOverlap);
+  addO("ScoreOverlap", &Global.skinScale.skinScoreOverlap);
   add("Cursor", &Global.skinScale.cursor);
   
 
@@ -211,7 +399,7 @@ void SkinScaleMenu::init() {
                   WHITE, MenuFontSize(20), 2000);
   description = TextBox(
       {320, topMostY + 48}, {620, 40}, WHITE,
-      " Edits apply now, but are temporary. Save to disk from Settings ",
+      " Edits apply now and are saved to this skin's skinSettings.ini on exit ",
       {0,0,0,0}, MenuFontSize(20), 2000);
 
   back = Button({leftMostX + 15, bottomMostY - 15}, {20, 20},
@@ -266,6 +454,9 @@ void unloadSkinScalePreviewTextures() {
   UnloadTexture(&gm->hit50);
   UnloadTexture(&gm->hit0);
   UnloadTexture(&gm->sliderb);
+  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++)
+    UnloadTexture(&gm->sliderbFrames[i]);
+  gm->sliderbFrameCount = 0;
   UnloadTexture(&gm->sliderfollow);
   UnloadTexture(&gm->reverseArrow);
   UnloadTexture(&gm->sliderscorepoint);
@@ -276,8 +467,11 @@ void unloadSkinScalePreviewTextures() {
   UnloadTexture(&gm->spinnerApproachCircle);
   UnloadTexture(&gm->spinnerMetre);
   UnloadTexture(&gm->spinnerBack);
-  for (int i = 0; i < 10; i++)
+  for (int i = 0; i < 10; i++) {
     UnloadTexture(&gm->numbers[i]);
+    UnloadTexture(&gm->hitCircleNumbers[i]);
+    UnloadTexture(&gm->scoreNumbers[i]);
+  }
   g_skinPreview.texturesLoaded = false;
   g_skinPreview.texturesNeedUnload = false;
 }
@@ -313,7 +507,22 @@ void loadSkinScalePreviewTextures() {
   gm->hit100 = loadPreviewTex("hit100.png");
   gm->hit50 = loadPreviewTex("hit50.png");
   gm->hit0 = loadPreviewTex("hit0.png");
-  gm->sliderb = loadPreviewTex("sliderb0.png");
+  gm->sliderbFrameCount = 0;
+  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "sliderb%d.png", i);
+    Texture2D t = loadPreviewTex(name);
+    if (t.id == 0) {
+      std::snprintf(name, sizeof(name), "sliderb%02d.png", i);
+      t = loadPreviewTex(name);
+      if (t.id == 0 && i == 0)
+        t = loadPreviewTex("sliderb.png");
+    }
+    if (t.id == 0)
+      break;
+    gm->sliderbFrames[gm->sliderbFrameCount++] = t;
+  }
+  gm->sliderb = gm->sliderbFrameCount > 0 ? gm->sliderbFrames[0] : Texture2D{0};
   gm->sliderfollow = loadPreviewTex("sliderfollowcircle.png");
   gm->reverseArrow = loadPreviewTex("reversearrow.png");
   gm->sliderscorepoint = loadPreviewTex("sliderscorepoint.png");
@@ -337,9 +546,9 @@ void loadSkinScalePreviewTextures() {
   gm->spinnerMetre = loadPreviewTex("spinner-metre.png");
   gm->spinnerBack = loadPreviewTex("spinner-background.png");
   for (int i = 0; i < 10; i++) {
-    char name[32];
-    std::snprintf(name, sizeof(name), "default-%d.png", i);
-    gm->numbers[i] = loadPreviewTex(name);
+    gm->hitCircleNumbers[i] = loadPreviewNumberTex(i, Global.skinHitCirclePrefix);
+    gm->numbers[i] = loadPreviewNumberTex(i, Global.skinComboPrefix);
+    gm->scoreNumbers[i] = loadPreviewNumberTex(i, Global.skinScorePrefix);
   }
   g_skinPreview.texturesLoaded = true;
   g_skinPreview.texturesNeedUnload = false;
@@ -386,6 +595,7 @@ void SkinScaleMenu::ensurePreviewSlider() {
   d.timing.beatLength = 400.0f;
   d.timing.sliderSpeedOverride = 1.0;
   d.colour = {180, 120, 220};
+  d.comboNumber = 13;
   d.index = 0;
   d.lengths.clear();
   {
@@ -479,7 +689,8 @@ void renderCirclePreviewOwn(Texture2D *hitCircle, Texture2D *hitCircleOverlay,
     float ns = (cs / (float)Global.textureSize.comboNumber) * Global.skinScale.numbers;
     //DrawTextureRotate(&numbers[1], leftCx, leftCy, ns, 0.0f, WHITE);
 
-    DrawCNumbersCenter(13, leftCx, leftCy, (cs/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,1));
+    DrawCNumbersCenter(13, leftCx, leftCy, (cs/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,1),
+                       numbers, Global.skinScale.skinHitCircleOverlap);
   }
   if (approachCircle->id != 0)
     drawPreviewTexture(approachCircle, leftCx, leftCy,
@@ -531,7 +742,6 @@ void SkinScaleMenu::render() {
   float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
   float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
-  (void)rightMostX;
 
   float cs = 54.48f * 2.0f;
 
@@ -541,7 +751,8 @@ void SkinScaleMenu::render() {
     renderCirclePreviewOwn(&gm->hitCircle, &gm->hitCircleOverlay,
                            &gm->approachCircle, &gm->hit0,
                            &gm->hit50, &gm->hit100, &gm->hit300,
-                           &gm->numbers[0], cs, previewAnimTime, previewHitStage);
+                           &gm->hitCircleNumbers[0], cs, previewAnimTime,
+                           previewHitStage);
   } else if (previewPage == 1) {
     // Slider preview: real slider render (mesh/legacy based on current setting).
     ensurePreviewSlider();
@@ -579,6 +790,7 @@ void SkinScaleMenu::render() {
       previewSlider->time = pos;
       previewSlider->curRepeat = 0;
       previewSlider->calPos = (int)std::floor(pos);
+      previewSlider->hideApproachCircle = true;
       if (previewSlider->calPos < 0) previewSlider->calPos = 0;
       if (!previewSlider->renderPoints.empty() &&
           previewSlider->calPos >= (int)previewSlider->renderPoints.size())
@@ -641,6 +853,14 @@ void SkinScaleMenu::render() {
                         0, Fade({120, 220, 255, 255}, 0.7f));
 
   }
+
+  // Combo counter demo (bottom-left) and score demo (top-right), using their
+  // own digit sets and overlaps so every overlap row can be tuned directly.
+  DrawCNumbersLeft(127, leftMostX + 25, topMostY + SKIN_LIST_TOP - 45, 0.6f,
+                   WHITE, &gm->numbers[0], Global.skinScale.skinComboOverlap);
+  DrawCNumbersRight(123450, rightMostX - 25, topMostY + 60, 0.5f,
+                    Fade(WHITE, 0.85f), &gm->scoreNumbers[0],
+                    Global.skinScale.skinScoreOverlap);
 
   // ---------------- Bottom half: list ----------------
   float y0 = topMostY + SKIN_LIST_TOP;
@@ -787,6 +1007,7 @@ void SkinScaleMenu::update() {
   back.action = false;
   MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   if (leave) {
+    saveSkinSettings(Global.skinPath);
     MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
     MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
     Global.CurrentState->unload();
