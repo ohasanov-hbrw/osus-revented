@@ -3,6 +3,7 @@
 #include "rlgl.h"
 #include "utils.hpp"
 #include <iostream>
+#include <limits>
 #if !defined(THREEDS_BUILD) && defined(MSAA_RENDER)
 #include "msaaRenderTexture.hpp"
 #endif
@@ -160,6 +161,10 @@ Vector2 subVectors(Vector2 a, Vector2 b) { return {a.x - b.x, a.y - b.y}; }
 Vector2 scaleVector(Vector2 v, float s) { return {v.x * s, v.y * s}; }
 
 Color gradientAt(float position, const Color &accent) {
+  Color borderColor = WHITE;
+  if(Global.coloredBorder){
+    borderColor = accent;
+  }
   if (position >= AA_PORTION) {
     float gradient = clipFloat(
         (position - MeshBorderPortion()) / (1.0f - MeshBorderPortion()), 0.0f, 1.0f);
@@ -173,18 +178,20 @@ Color gradientAt(float position, const Color &accent) {
               static_cast<unsigned char>(accent.g * bright),
               static_cast<unsigned char>(accent.b * bright), 255},
         clipFloat(bodyAlpha, 0.0f, 1.0f));
+    if(Global.coloredBorder){
+      bodyColour = Fade(Color{static_cast<unsigned char>(64 * bright),
+        static_cast<unsigned char>(48 * bright),
+        static_cast<unsigned char>(64 * bright),255},
+        clipFloat(bodyAlpha, 0.0f, 1.0f));
+    }
     float innerStart = MeshBorderPortion() - AA_PORTION * 0.5f;
     float innerEnd = MeshBorderPortion() + AA_PORTION * 0.5f;
-
-    if (position <= innerStart) {
-      return WHITE;
-    }
     if (position < innerEnd) {
-      float t = smoothstep((position - innerStart) / (innerEnd - innerStart));
+      float t = smoothstep(clipFloat((position - innerStart), 0.0f, std::numeric_limits<float>::max()) / (innerEnd - innerStart));
       return Color{
-          static_cast<unsigned char>(255.0f + (bodyColour.r - 255.0f) * t),
-          static_cast<unsigned char>(255.0f + (bodyColour.g - 255.0f) * t),
-          static_cast<unsigned char>(255.0f + (bodyColour.b - 255.0f) * t),
+          static_cast<unsigned char>(borderColor.r + (bodyColour.r - borderColor.r) * t),
+          static_cast<unsigned char>(borderColor.g + (bodyColour.g - borderColor.g) * t),
+          static_cast<unsigned char>(borderColor.b + (bodyColour.b - borderColor.b) * t),
           static_cast<unsigned char>(255.0f + (bodyColour.a - 255.0f) * t)};
     }
     return bodyColour; // well i can make gradients too so ye
@@ -204,9 +211,9 @@ Color gradientAt(float position, const Color &accent) {
   float outA = whiteA + shadowA * (1.0f - whiteA);
   Color out = {0, 0, 0, static_cast<unsigned char>(outA * 255.0f)};
   if (outA > 0.0f) {
-    out.r = static_cast<unsigned char>(255.0f * whiteA / outA);
-    out.g = out.r;
-    out.b = out.r;
+    out.r = static_cast<unsigned char>(borderColor.r * whiteA / outA);
+    out.g = static_cast<unsigned char>(borderColor.g * whiteA / outA);
+    out.b = static_cast<unsigned char>(borderColor.b * whiteA / outA);
   }
   return out;
 }
@@ -343,12 +350,14 @@ Quality qualityFor(float radius) {
   float dTheta =
       2.0f * acosf(clipFloat(1.0f - MESHSLIDER_SAG_PX / rPx, -1.0f, 1.0f));
   int cap = (int)(ceilf(PI / std::max(dTheta, 0.01f)));
+  int div = 1;
   #ifdef THREEDS_BUILD
-  cap = std::max(6, std::min(24, cap));
+  div = 2;
+  cap = std::max(Global.meshSliderCap / 2, std::min(Global.meshSliderCap, cap));
   #else
-  cap = std::max(12, std::min(24, cap));
+  cap = std::max(Global.meshSliderCap / 2, std::min(Global.meshSliderCap, cap));
   #endif
-  return {cap, PI / static_cast<float>(cap), MESHSLIDER_SAG_PX * radius / rPx};
+  return {cap, PI / static_cast<float>(cap) * div, MESHSLIDER_SAG_PX * radius / rPx};
 }
 
 // ok so we only refresh the point cache when the source changes, be it snake 

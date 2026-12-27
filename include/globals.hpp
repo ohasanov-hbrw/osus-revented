@@ -345,6 +345,12 @@ struct Globals {
     bool snakeOut = true;
     bool coloredSliders = true;
     bool flatSliders = false;
+    bool coloredBorder = false;
+    #ifdef THREEDS_BUILD
+    int meshSliderCap = 24;
+    #else
+    int meshSliderCap = 48;
+    #endif
     float adaptiveRdpThreshold = 2000.0f;
 
     bool sliderGradient = true;

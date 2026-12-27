@@ -864,11 +864,14 @@ void GeneralSettingsMenu::layoutRows() {
          &Global.legacyRender);
     addT("Colored sliders", "Combo colours on sliders", &Global.coloredSliders);
     addT("Flat sliders", "Disable gradient in sliders", &Global.flatSliders);
+    addT("Colored slider borders", "Combo colours on slider borders instead of inner", &Global.coloredBorder);
     addT("Snake in", "Animate sliders appearing", &Global.snakeIn);
     addT("Snake out", "Animate sliders dissapearing", &Global.snakeOut);
     addV("Slider tex size", "Non mesh sliders quality", &Global.sliderTexSize,
          0.1f, 0.1f, 4.0f);
-    addI("Circle sector", "Circle quality", &Global.circleSector, 1.0f, 8.0f,
+    addI("Circle sector", "Circle quality on legacy sliders & generally", &Global.circleSector, 1.0f, 8.0f,
+         96.0f);
+    addI("Mesh circle sector", "Circle quality on mesh sliders", &Global.meshSliderCap, 1.0f, 8.0f,
          96.0f);
     addV("Mesh border portion", "Mesh sliders border width",
          &Global.meshBorderPortion, 0.01f, 0.01f, 0.45f);
