@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <cstdint>
 #include <hitobject.hpp>
 #include <iostream>
 #include <math.h>
@@ -793,15 +794,15 @@ void GameManager::render() {
 
   if (spawnedHitObjects == 0 &&
       gameFile.hitObjects[gameFile.hitObjects.size() - 1].time >
-          6000 + currentTime * 1000.0f) {
+          6000 + currentTime * 1000.0f && currentTime >= 0.0f) {
     ////Global.mutex.lock();
     DrawTextEx(
         &Global.DefaultFont,
         TextFormat(
             "TO SKIP PRESS ENTER or A\n(Keep in mind that this can affect the "
             "offset\nbecause of how the sounds system currently works)"),
-        {static_cast<float>((int)Scale(5)),
-         static_cast<float>(GetScreenHeight() - (int)Scale(80))},
+        {static_cast<float>((int)Scale(45)),
+         static_cast<float>(GetScreenHeight() - (int)Scale(120))},
         Scale(20.05), Scale(2), WHITE);
     ////Global.mutex.unlock();
   }
@@ -2205,8 +2206,10 @@ void GameManager::loadGameTextures() {
               int resizeW = (int)(image.width / divider);
               int resizeH = (int)(image.height / divider);
               ImageResize(&image, resizeW, resizeH);
-              ImageBlurGaussian(&image, 2.0f / divider);
-              ImageColorTint(&image, Color{30, 30, 30, 255});
+              if(Global.settings.blurBackground >= 0.1f)
+                ImageBlurGaussian(&image, Global.settings.blurBackground / divider);
+              uint8_t dim = (uint8_t)((100 - Global.settings.dimBackground) * 254.0f / 100.0f);
+              ImageColorTint(&image, Color{dim, dim, dim, 255});
 
 #ifdef THREEDS_BUILD
               ImageDither(&image, 5, 6, 5, 0);

@@ -438,7 +438,7 @@ void parseSettings() {
               } else if (keyValue.first == "maxSliderSize") {
                 Global.maxSliderSize = std::stoi(keyValue.second);
               } else if (keyValue.first == "extraJudgementTime") {
-                Global.extraJudgementTime = std::stof(keyValue.second);
+                //Global.extraJudgementTime = std::stof(keyValue.second); // no cheating hehe
               } else if (keyValue.first == "MouseBlur") {
                 Global.MouseBlur = std::stoi(keyValue.second);
               } else if (keyValue.first == "Path") {
@@ -499,6 +499,14 @@ void parseSettings() {
                 Global.meshOpacityCentre = std::stof(keyValue.second);
               } else if (keyValue.first == "meshShadowAlpha") {
                 Global.meshShadowAlpha = std::stof(keyValue.second);
+              } else if (keyValue.first == "showFps") {
+                Global.settings.showFps = (bool)std::stoi(keyValue.second);
+              } else if (keyValue.first == "showTimePlayed") {
+                Global.settings.showTimePlayed = (bool)std::stoi(keyValue.second);
+              } else if (keyValue.first == "dimBackground") {
+                Global.settings.dimBackground = std::stoi(keyValue.second);
+              } else if (keyValue.first == "blurBackground") {
+                Global.settings.blurBackground = std::stof(keyValue.second);
               }
             } catch (const std::exception &e) {
               std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
@@ -559,6 +567,10 @@ bool saveSettings(const std::string &path) {
   ofs << "meshOpacityEdge:" << Global.meshOpacityEdge << "\n";
   ofs << "meshOpacityCentre:" << Global.meshOpacityCentre << "\n";
   ofs << "meshShadowAlpha:" << Global.meshShadowAlpha << "\n";
+  ofs << "showFps:" << Global.settings.showFps << "\n";
+  ofs << "showTimePlayed:" << Global.settings.showTimePlayed << "\n";
+  ofs << "blurBackground:" << Global.settings.blurBackground << "\n";
+  ofs << "dimBackground:" << Global.settings.dimBackground << "\n";
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m" << "Saved settings to " << target << std::endl;
   return true;
 }

@@ -45,17 +45,25 @@ void Spinner::update(){
     float now = gm->currentTime*1000.0f;
 
     if(data.touch and now > data.time and now <= data.endTime){
-        float angle = atan2(static_cast<float>(data.y) - Global.MousePosition.y,
-                            static_cast<float>(data.x) - Global.MousePosition.x) * 180.0f / PI;
+        float angle = atan2(Global.MousePosition.y - static_cast<float>(data.y),
+                             Global.MousePosition.x - static_cast<float>(data.x)) * 180.0f / PI;
         if(Global.Key1D or Global.Key2D){
             float delta = angle - lastAngle;
             while(delta > 180.0f) delta -= 360.0f;
             while(delta < -180.0f) delta += 360.0f;
             // velocity bound: 477 RPM max; clamp per-frame delta so a single
             // cursor jump cannot instantly complete the spinner.
-            float maxDelta = (477.0f / 60.0f) * 360.0f * (Global.FrameTime / 1000.0f) * 1.05f;
-            maxDelta = clip(maxDelta, 1.0f, 180.0f);
+            float dtSec = clip(Global.FrameTime / 1000.0f, 0.0f, 0.05f);
+            float maxRpmDegPerSec = (477.0f / 60.0f) * 360.0f * 1000.05f; // ~3005 deg/s // WONT WORK, mouse HZ is limited yea?
+            float maxDelta = clip(maxRpmDegPerSec * dtSec, 0.0f, 180.0f);
             delta = clip(delta, -maxDelta, maxDelta);
+
+            float instRpm = (dtSec > 1e-5f) ? (std::abs(delta) / 360.0f) * (60.0f / dtSec) : 0.0f;
+
+            const float tauSec = 0.40f; // smoothing window (~200ms)
+            float alpha = (dtSec > 0.0f) ? (1.0f - std::exp(-dtSec / tauSec)) : 0.0f;
+            rpm += alpha * (instRpm - rpm);
+            //rpm = (std::abs((delta / 360.f * 60.f) / dtSec) + 3.0f * rpm) / 4.0f;
             reportDelta(delta);
             lastAngle = angle;
         } else {
@@ -133,8 +141,11 @@ void Spinner::render(){
         DrawTextureRotate(&gm->spinnerCircle, data.x, data.y, (310.0f/gm->spinnerCircle.width) * Global.skinScale.spinnerCircle, renderAngle, Fade(spinnerColor, clampedFade));
     if(extra > 1){
         DrawCNumbersCenter((extra - 1) * 1000, 320, 400, 1 * Global.skinScale.numbers, spinnerColor,
-                           &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
+                           &gm->scoreNumbers[0], Global.skinScale.skinScoreOverlap);
     }
+
+    DrawCNumbersCenter(rpm, 320, 440, 0.5f * Global.skinScale.numbers, WHITE,
+                           &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
 
 }
 

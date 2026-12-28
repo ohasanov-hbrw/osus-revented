@@ -176,6 +176,7 @@ void Game::render() {
     Global.gameManager->render();
     // Global.mutex.lock();
     if (IsMusicStreamPlaying(&Global.gameManager->backgroundMusic)) {
+      if(Global.settings.showTimePlayed)
       DrawTextEx(
           &Global.DefaultFont,
           TextFormat("Playing: %.3f/%.3f", (Global.currentOsuTime / 1000.0),
@@ -189,6 +190,7 @@ void Game::render() {
       // ms", Global.errorLast/1000.0f), {ScaleCordX(5), ScaleCordY(65)},
       // Scale(10) , Scale(1), WHITE);
     } else {
+      if(Global.settings.showTimePlayed)
       DrawTextEx(
           &Global.DefaultFont,
           Global.startTime < 0 ? TextFormat("Starting in: %.3f",

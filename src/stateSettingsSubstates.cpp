@@ -1052,6 +1052,12 @@ void GeneralSettingsMenu::layoutRows() {
   } else if (category == 2) {
     // useTopScreen cannot be changed live; it is intentionally not exposed.
     // addT("Touch input (3DS)", &Global.touchScreenTouchEnabled);
+    addT("Show FPS / TPS",
+         "Show FPS counter, might be distracting",
+         &Global.settings.showFps);
+    addT("Show time played in game",
+         "Show progress as min:sec in game, might be distracting",
+         &Global.settings.showTimePlayed);
     addVD("Master volume", "Volume of everything", &Global.masterVolume, 0.05f,
           0.0f, 1.0f);
     addVD("Music volume", "Volume of background music", &Global.volume, 0.05f,
@@ -1062,6 +1068,9 @@ void GeneralSettingsMenu::layoutRows() {
           5.0f, -500.0f, 500.0f);
     addI("FPS", "Frames Per Second", &Global.FPS, 10.0f, 20.0f, 400.0f);
     addI("TPS", "Ticks Per Second", &Global.TPS, 10.0f, 60.0f, 1000.0f);
+    addI("Background Darkness", "Dim the background in gameplay with this percent", &Global.settings.dimBackground, 5.0f, 0.0f, 100.0f);
+    addV("Background Blur", "Radius of Gaussian blur applied to background", &Global.settings.blurBackground, 0.5f,
+          0.0f, 16.0f);
 #ifndef THREEDS_BUILD
     addT("HD skin assets (@2x)",
          "Use @2x textures at >=800p (sharper)",

@@ -22,6 +22,7 @@ class Spinner : public HitObject{
 
         float lastAngle = 0;
         bool tracking = false;
+        float rpm = 0;
 
         int extra = 1;
 

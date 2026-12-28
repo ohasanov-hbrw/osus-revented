@@ -299,15 +299,15 @@ void RenderLoop(void *){
             
             if(!Global.skipRendering){
                 // Draw input indicator
-                DrawRectangle(Scale(200), Scale(5), Scale(20), Scale(20), (Color){(unsigned char)(255 * (int)Global.Key1D), (unsigned char)(255 * (int)Global.Key1P), (unsigned char)(255 * (int)Global.Key1D), 100});
-                DrawRectangle(Scale(230), Scale(5), Scale(20), Scale(20), (Color){(unsigned char)(255 * (int)Global.Key2D), (unsigned char)(255 * (int)Global.Key2P), (unsigned char)(255 * (int)Global.Key2D), 100});
+                DrawRectangle(Scale(200 - (Global.settings.showFps ? 0 : 195)), Scale(5), Scale(20), Scale(20), (Color){(unsigned char)(255 * (int)Global.Key1D), (unsigned char)(255 * (int)Global.Key1P), (unsigned char)(255 * (int)Global.Key1D), 100});
+                DrawRectangle(Scale(230 - (Global.settings.showFps ? 0 : 195)), Scale(5), Scale(20), Scale(20), (Color){(unsigned char)(255 * (int)Global.Key2D), (unsigned char)(255 * (int)Global.Key2P), (unsigned char)(255 * (int)Global.Key2D), 100});
                 
                 // Render mouse and its trail
                 renderMouse(); 
 
                 // Show fps and game ticks per second
-                DrawTextEx(&Global.DefaultFont, TextFormat("FPS: %.0f", Global.avgFPS), {static_cast<float>((int)Scale(5)), static_cast<float>((int)Scale(5))}, Scale(20.05), Scale(2), GREEN);
-                DrawTextEx(&Global.DefaultFont, TextFormat("TPS: %.0f", Global.avgHZ), {static_cast<float>((int)Scale(100)), static_cast<float>((int)Scale(5))}, Scale(20.05), Scale(2), GREEN);
+                if(Global.settings.showFps) DrawTextEx(&Global.DefaultFont, TextFormat("FPS: %.0f", Global.avgFPS), {static_cast<float>((int)Scale(5)), static_cast<float>((int)Scale(5))}, Scale(20.05), Scale(2), GREEN);
+                if(Global.settings.showFps) DrawTextEx(&Global.DefaultFont, TextFormat("TPS: %.0f", Global.avgHZ), {static_cast<float>((int)Scale(100)), static_cast<float>((int)Scale(5))}, Scale(20.05), Scale(2), GREEN);
 
                 if(signifyLoading)
                     DrawLoadingCircle(ScaleCords((Vector2){leftMostX + 40, bottomMostY - 40}), Scale(20), Scale(5),getGlobalTimer() - loadingChangeTime, Fade(WHITE, 1));

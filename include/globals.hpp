@@ -37,6 +37,10 @@ struct GameSettings {
 #else
     bool hdSkinAssets = true;
 #endif
+    bool showTimePlayed = true;
+    bool showFps = true;
+    int dimBackground = 70;
+    float blurBackground = 2.0f;
 };
 
 // Basic input data struct
@@ -157,7 +161,7 @@ struct Globals {
     // An "n" second timer before the song even begins
     double startTime = -5000;
     // Some extra leninency that I am sure gonna calculate based on feeling
-    double extraJudgementTime = 16.0;
+    double extraJudgementTime = 0.0;
     // Time offset for the music, is ignored with 3DS
     double offsetTime = -70;
     // Smooth time interpolation

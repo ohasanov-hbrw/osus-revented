@@ -79,9 +79,14 @@ Expect to see many bugs and slowdowns, as this is a "Work In Progress" project, 
 
 When you encounter a bug, or see something missing, just report it using the "Issues" tab on github! I will check the issue as fast as I can and I will try to fix it :D
 
+## Disclaimer & Non-Affiliation
+
+This project is an unofficial, fan-made clone/port created solely for educational purposes, personal enjoyment, and experimenting with game mechanics and strategies. It is not affiliated with, endorsed by, sponsored by, or associated with Dean "peppy" Herbert, ppy Pty Ltd, or the osu! team. osu! and related marks are trademarks of their respective owners.
+
+Beatmaps are not bundled or hosted here; users are expected to source beatmaps themselves. If you want ranked play, leaderboards, anti-cheat, official balance, or competitive features, play the official game! This project intentionally omits competitive infrastructure (local scoring may exist at most as a toy feature).
 
 ## Some things to keep in mind:
-- make sure that the skins are uniform. I will implement some "dividers" to the global variables, if you absolutely need to use a skin that is non-standard. OSU!'s skin management is honestly not good. not good at all. even though some objects need to be 128x128 pixels for example, there are some skins that just have 160x160 pixel objects for no apparent reason. I will not try to support this BS. just rescale them yourselves. 
+- make sure that the skins are uniform. I implemented some "dividers" to the global variables, if you absolutely need to use a skin that is non-standard. osu!'s skin management is honestly not good. not good at all. even though some objects need to be 128x128 pixels for example, there are some skins that just have 160x160 pixel objects for no apparent reason. I will not try to support this BS. just rescale them yourselves. 
 - some maps are also offset for some reason, I cant figure out why. I will try to implement a per-map-offset feature but yeah... cringe moment.
 - this clone also uses OS sleep. This may lead to innacuracies or stutters. I really dont want to spin-lock, since that kills the performance.
 - the WIP buttons obviously are... _work in progress_... If they dont work, don't be suprised...
@@ -115,10 +120,10 @@ When you encounter a bug, or see something missing, just report it using the "Is
 - [x] Add modern renderer for sliders
 - [x] Add snake in and snake out for sliders
 - [ ] Add changeble resolution for modern sliders
-- [ ] Optimize vertices to be able to be rendered with triangle strip commands
+- [x] Optimize vertices to be able to be rendered with triangle strip commands (technically there i think)
 - [ ] Fix 1px offsets that are happening on the 3ds build when rendering stuff with float coordinates
 - [ ] Show gameplay on both screens on 3ds
-- [ ] Actually make the UI for the settings menu
+- [x] Actually make the UI for the settings menu
 
 
 
