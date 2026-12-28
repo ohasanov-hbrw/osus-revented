@@ -6,6 +6,7 @@
 #include "menu_shapes/shapes.hpp"
 #include "raylib.h"
 #include "settingsParser.hpp"
+#include "skinLoader.hpp"
 #include "state.hpp"
 #include "time_util.hpp"
 #include "utils.hpp"
@@ -94,41 +95,31 @@ static constexpr float SKIN_PREVIEW_BOTTOM = 250.0f;
 static constexpr float SKIN_LIST_TOP = 260.0f;
 static constexpr float SKIN_LIST_BOTTOM = 80.0f; // distance from bottom edge
 
-Texture2D loadPreviewTexFromDir(const std::string &dir,
-                                       const char *filename) {
-  std::string full = dir + filename;
-  if (FileExists(full.c_str())) {
-    Texture2D t = LoadTexture(full.c_str());
-    if (t.id != 0)
-      SetTextureFilter(&t, TEXTURE_FILTER_BILINEAR);
-    return t;
-  }
-  return Texture2D{0};
+struct SkinScalePreviewResources {
+  bool texturesLoaded = false;
+  bool texturesNeedUnload = false;
+  Slider *slider = nullptr;
+  bool sliderReady = false;
+  bool sliderNeedUnload = false;
+  Globals::SkinScale uiScale;
+};
+
+SkinScalePreviewResources g_skinPreview;
+
+
+static std::string g_previewBeatmapDir;
+
+static std::vector<std::string> previewLayers() {
+  bool beatmap = !g_previewBeatmapDir.empty() &&
+                 beatmapHasSkin(g_previewBeatmapDir);
+  return SkinLoader::layers(beatmap, Global.settings.useDefaultSkin);
 }
 
 Texture2D loadPreviewTex(const char *filename) {
-  Texture2D t = loadPreviewTexFromDir(resolveSkinPath(Global.skinPath) + "/", filename);
-  if (t.id == 0) {
-    t = loadPreviewTexFromDir(Global.GameBinaryPath + "/resources/skin/", filename);
-  }
-  if (t.id == 0) {
-    t = loadPreviewTexFromDir(Global.GameBinaryPath + "/resources/default_skin/", filename);
-  }
+  Texture2D t = SkinLoader::loadTexture(previewLayers(), {filename});
+  if (t.id != 0)
+    SetTextureFilter(&t, TEXTURE_FILTER_BILINEAR);
   return t;
-}
-
-static Texture2D loadPreviewNumberTex(int digit, const std::string &prefix) {
-  const std::string d = std::to_string(digit);
-  const std::string candidates[] = {
-      prefix + "-" + d + ".png",
-      "default-" + d + ".png",
-  };
-  for (const auto &name : candidates) {
-    Texture2D t = loadPreviewTex(name.c_str());
-    if (t.id != 0)
-      return t;
-  }
-  return Texture2D{0};
 }
 
 
@@ -299,7 +290,8 @@ void SkinSelectorMenu::unload() {
 
 void SkinSelectorMenu::textureOps() {}
 
-SkinScaleMenu::SkinScaleMenu() {}
+SkinScaleMenu::SkinScaleMenu(bool beatmapSkinMode)
+    : beatmapSkinMode(beatmapSkinMode) {}
 
 void SkinScaleMenu::layoutRows() {
   rows.clear();
@@ -394,12 +386,19 @@ void SkinScaleMenu::init() {
   float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
   float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
 
+  g_previewBeatmapDir = beatmapSkinMode ? GameManager::getInstance()->lastPath : "";
+  // The editor shows only the target skin's own settings (not inherited ones).
+  applyLayerSkinSettings(beatmapSkinMode ? g_previewBeatmapDir : Global.skinPath);
+  g_skinPreview.uiScale = Global.skinScale;
   setupCards(topBar, bottomCard);
-  title = TextBox({rightMostX - 300 + 95, bottomMostY - 45}, {620, 34}, {0, 0, 0, 0}, "Skin Scale",
+  title = TextBox({rightMostX - 300 + 95, bottomMostY - 45}, {620, 34}, {0, 0, 0, 0},
+                  beatmapSkinMode ? "Beatmap Skin Scale" : "Skin Scale",
                   WHITE, MenuFontSize(20), 2000);
   description = TextBox(
       {320, topMostY + 48}, {620, 40}, WHITE,
-      " Edits apply now and are saved to this skin's skinSettings.ini on exit ",
+      beatmapSkinMode
+          ? " Edits the beatmap's skinSettings.ini (beatmap skin overrides user skin) "
+          : " Edits apply now and are saved to this skin's skinSettings.ini on exit ",
       {0,0,0,0}, MenuFontSize(20), 2000);
 
   back = Button({leftMostX + 15, bottomMostY - 15}, {20, 20},
@@ -432,52 +431,21 @@ void SkinScaleMenu::init() {
   initializationStage = STATE_INITIALIZED;
 }
 
-struct SkinScalePreviewResources {
-  bool texturesLoaded = false;
-  bool texturesNeedUnload = false;
-  Slider *slider = nullptr;
-  bool sliderReady = false;
-  bool sliderNeedUnload = false;
-};
-
-SkinScalePreviewResources g_skinPreview;
 
 void unloadSkinScalePreviewTextures() {
   GameManager *gm = GameManager::getInstance();
   if (!gm)
     return;
-  UnloadTexture(&gm->hitCircle);
-  UnloadTexture(&gm->hitCircleOverlay);
-  UnloadTexture(&gm->approachCircle);
-  UnloadTexture(&gm->hit300);
-  UnloadTexture(&gm->hit100);
-  UnloadTexture(&gm->hit50);
-  UnloadTexture(&gm->hit0);
-  UnloadTexture(&gm->sliderb);
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++)
-    UnloadTexture(&gm->sliderbFrames[i]);
-  gm->sliderbFrameCount = 0;
-  UnloadTexture(&gm->sliderfollow);
-  UnloadTexture(&gm->reverseArrow);
-  UnloadTexture(&gm->sliderscorepoint);
+  SkinLoader::unloadGameplaySkinTextures(*gm);
   UnloadTexture(&gm->sliderout);
-  UnloadTexture(&gm->spinnerBottom);
-  UnloadTexture(&gm->spinnerTop);
-  UnloadTexture(&gm->spinnerCircle);
-  UnloadTexture(&gm->spinnerApproachCircle);
-  UnloadTexture(&gm->spinnerMetre);
-  UnloadTexture(&gm->spinnerBack);
-  for (int i = 0; i < 10; i++) {
-    UnloadTexture(&gm->numbers[i]);
-    UnloadTexture(&gm->hitCircleNumbers[i]);
-    UnloadTexture(&gm->scoreNumbers[i]);
-  }
   g_skinPreview.texturesLoaded = false;
   g_skinPreview.texturesNeedUnload = false;
 }
 
 void unloadSkinScalePreviewSlider() {
   if (g_skinPreview.slider != nullptr) {
+    // Slider::unloadTextures() only frees sliderTexture when readyToDelete is set.
+    g_skinPreview.slider->readyToDelete = true;
     g_skinPreview.slider->unloadTextures();
     g_skinPreview.slider->deinit();
     delete g_skinPreview.slider;
@@ -496,39 +464,15 @@ void unloadSkinScalePreviewResources() {
 
 void loadSkinScalePreviewTextures() {
   GameManager *gm = GameManager::getInstance();
-  if (!gm)
+  if (!gm || g_skinPreview.texturesLoaded)
     return;
-  if (g_skinPreview.texturesLoaded)
-    return;
-  gm->hitCircle = loadPreviewTex("hitcircle.png");
-  gm->hitCircleOverlay = loadPreviewTex("hitcircleoverlay.png");
-  gm->approachCircle = loadPreviewTex("approachcircle.png");
-  gm->hit300 = loadPreviewTex("hit300.png");
-  gm->hit100 = loadPreviewTex("hit100.png");
-  gm->hit50 = loadPreviewTex("hit50.png");
-  gm->hit0 = loadPreviewTex("hit0.png");
-  gm->sliderbFrameCount = 0;
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
-    char name[32];
-    std::snprintf(name, sizeof(name), "sliderb%d.png", i);
-    Texture2D t = loadPreviewTex(name);
-    if (t.id == 0) {
-      std::snprintf(name, sizeof(name), "sliderb%02d.png", i);
-      t = loadPreviewTex(name);
-      if (t.id == 0 && i == 0)
-        t = loadPreviewTex("sliderb.png");
-    }
-    if (t.id == 0)
-      break;
-    gm->sliderbFrames[gm->sliderbFrameCount++] = t;
-  }
-  gm->sliderb = gm->sliderbFrameCount > 0 ? gm->sliderbFrames[0] : Texture2D{0};
-  gm->sliderfollow = loadPreviewTex("sliderfollowcircle.png");
-  gm->reverseArrow = loadPreviewTex("reversearrow.png");
-  gm->sliderscorepoint = loadPreviewTex("sliderscorepoint.png");
-  // Non-mesh/non-legacy slider body is built with this game-owned gradient
-  // texture. It is normally created in GameManager::loadGameTextures(), which
-  // never runs in the settings menu, so the preview must own its own copy.
+  applySkinSettings(Global.skinPath, g_previewBeatmapDir,
+                    Global.settings.useDefaultSkin);
+  SkinLoader::loadGameplaySkinTextures(*gm, previewLayers(), false);
+  // Keep the edited layer's own scale/overlap values visible while editing.
+  Global.skinScale = g_skinPreview.uiScale;
+  SkinLoader::filterGameplaySkinTextures(*gm);
+  // Non-mesh/non-legacy slider body gradient, normally built during gameplay.
   Image sliderIn = LoadImage((Global.GameBinaryPath + "/resources/sliderin.png").c_str());
   if (sliderIn.data != NULL) {
     ImageColorReplace(&sliderIn, {255, 255, 255, 159}, {255, 255, 255, 0});
@@ -539,22 +483,9 @@ void loadSkinScalePreviewTextures() {
     UnloadImage(&gradient);
     UnloadImage(&sliderIn);
   }
-  gm->spinnerBottom = loadPreviewTex("spinner-bottom.png");
-  gm->spinnerTop = loadPreviewTex("spinner-top.png");
-  gm->spinnerCircle = loadPreviewTex("spinner-circle.png");
-  gm->spinnerApproachCircle = loadPreviewTex("spinner-approachcircle.png");
-  gm->spinnerMetre = loadPreviewTex("spinner-metre.png");
-  gm->spinnerBack = loadPreviewTex("spinner-background.png");
-  for (int i = 0; i < 10; i++) {
-    gm->hitCircleNumbers[i] = loadPreviewNumberTex(i, Global.skinHitCirclePrefix);
-    gm->numbers[i] = loadPreviewNumberTex(i, Global.skinComboPrefix);
-    gm->scoreNumbers[i] = loadPreviewNumberTex(i, Global.skinScorePrefix);
-  }
   g_skinPreview.texturesLoaded = true;
   g_skinPreview.texturesNeedUnload = false;
 }
-
-
 
 // only runs in render~
 void SkinScaleMenu::ensurePreviewSlider() {
@@ -608,6 +539,7 @@ void SkinScaleMenu::ensurePreviewSlider() {
   }
 
   if (g_skinPreview.slider != nullptr) { // path where slider is not ready, but exists...
+    g_skinPreview.slider->readyToDelete = true;
     g_skinPreview.slider->unloadTextures();
     g_skinPreview.slider->deinit();
     delete g_skinPreview.slider;
@@ -767,7 +699,8 @@ void SkinScaleMenu::render() {
       gm->gameFile.fade_in = 400;
       if (Global.sliderTexSize <= 0.0f) Global.sliderTexSize = 2.0f;
 
-      double nowMs = 1000.0 * 1000.0;
+      // Advance elapsed time so the slider ball animation runs in preview too.
+      double nowMs = (fmod(previewAnimTime, 10.0) + 0.001) * 1000.0;
       if (!Global.meshSliders) {
         bool needsBuild = !previewSlider->data.textureLoaded ||
                           (previewSlider->last < (int)previewSlider->renderPoints.size());
@@ -984,14 +917,21 @@ void SkinScaleMenu::update() {
     rows[i].minus.update();
     rows[i].plus.update();
     rows[i].resetOne.update();
-    if (rows[i].minus.action) {
-      rows[i].minus.action = false;
+    rows[i].minus.action = false;
+    rows[i].plus.action = false;
+    const bool hold = Global.MouseInFocus && Global.Key1D;
+    const int minusSteps = rows[i].minusRepeat.poll(
+        hold && CheckCollisionPointRec(Global.MousePosition,
+                                       rows[i].minus.getRect()),
+        Global.FrameTime);
+    const int plusSteps = rows[i].plusRepeat.poll(
+        hold && CheckCollisionPointRec(Global.MousePosition,
+                                       rows[i].plus.getRect()),
+        Global.FrameTime);
+    for (int s = 0; s < minusSteps; s++)
       *rows[i].value = std::max(rows[i].minV, *rows[i].value - rows[i].step);
-    }
-    if (rows[i].plus.action) {
-      rows[i].plus.action = false;
+    for (int s = 0; s < plusSteps; s++)
       *rows[i].value = std::min(rows[i].maxV, *rows[i].value + rows[i].step);
-    }
     if (rows[i].resetOne.action) {
       rows[i].resetOne.action = false;
       *rows[i].value = 1.0f;
@@ -1007,11 +947,16 @@ void SkinScaleMenu::update() {
   back.action = false;
   MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   if (leave) {
-    saveSkinSettings(Global.skinPath);
+    saveSkinSettings(beatmapSkinMode ? g_previewBeatmapDir : Global.skinPath);
     MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
     MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
     Global.CurrentState->unload();
-    Global.CurrentState.reset(new SettingsMenu());
+    if (beatmapSkinMode) {
+      g_previewBeatmapDir.clear();
+      Global.CurrentState.reset(new PlayMenu());
+    } else {
+      Global.CurrentState.reset(new SettingsMenu());
+    }
     Global.CurrentState->init();
     MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
     MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
@@ -1117,6 +1062,11 @@ void GeneralSettingsMenu::layoutRows() {
           5.0f, -500.0f, 500.0f);
     addI("FPS", "Frames Per Second", &Global.FPS, 10.0f, 20.0f, 400.0f);
     addI("TPS", "Ticks Per Second", &Global.TPS, 10.0f, 60.0f, 1000.0f);
+#ifndef THREEDS_BUILD
+    addT("HD skin assets (@2x)",
+         "Use @2x textures at >=800p (sharper)",
+         &Global.settings.hdSkinAssets);
+#endif
   } else if (category == 4) {
     addI("UwU", "Database still WIP", nullptr, 1.0f, 0.0f, 100.0f);
   } else {
@@ -1355,10 +1305,20 @@ void GeneralSettingsMenu::update() {
       continue;
     values[i].minus.update();
     values[i].plus.update();
-    if (values[i].minus.action || values[i].plus.action) {
-      float delta = values[i].plus.action ? values[i].step : -values[i].step;
-      values[i].minus.action = false;
-      values[i].plus.action = false;
+    values[i].minus.action = false;
+    values[i].plus.action = false;
+    const bool hold = Global.MouseInFocus && Global.Key1D;
+    const int minusSteps = values[i].minusRepeat.poll(
+        hold && CheckCollisionPointRec(Global.MousePosition,
+                                       values[i].minus.getRect()),
+        Global.FrameTime);
+    const int plusSteps = values[i].plusRepeat.poll(
+        hold && CheckCollisionPointRec(Global.MousePosition,
+                                       values[i].plus.getRect()),
+        Global.FrameTime);
+    const int steps = plusSteps - minusSteps;
+    if (steps != 0) {
+      float delta = values[i].step * (float)steps;
       if (values[i].value) {
         if (values[i].type == SET_DOUBLE) {
           double *v = (double *)(values[i].value);

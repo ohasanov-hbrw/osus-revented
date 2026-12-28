@@ -169,27 +169,8 @@ void applyIniGeneral(const INISettings &ini) {
   if (g.hasSliderBallFrames) Global.skinScale.sliderBallFrames = g.sliderBallFrames;
 }
 
-void applySkinSettings(const std::string &skinPath) {
-  std::string dir = resolveSkinPath(skinPath);
-  Global.skinScale.sliderBallFlip = true;
-  Global.skinScale.allowSliderBallTint = false;
-  Global.skinScale.sliderBallFrames = 0;
-  Global.skinScale = Globals::SkinScale();
-  Global.skinHitCirclePrefix = "default";
-  Global.skinScorePrefix = "score";
-  Global.skinComboPrefix = "score";
-  Global.skinScale.skinHitCircleOverlap = 18.0f;
-  Global.skinScale.skinComboOverlap = 0.0f;
-  Global.skinScale.skinScoreOverlap = 0.0f;
-
-  std::string skinIni = dir + "/skin.ini";
-  if (checkIfExists(skinIni.c_str())) {
-    INISettings ini = loadSkinIni(skinIni);
-    applyIniFonts(ini);
-    applyIniGeneral(ini);
-  }
-
-  auto ini = readSectionedIni(dir + "/skinSettings.ini");
+static void applyUserSkinSettings(const std::string &path) {
+  auto ini = readSectionedIni(path);
   auto scaleIt = ini.find("SkinScale");
   if (scaleIt != ini.end()) {
     for (const auto &[key, value] : scaleIt->second) {
@@ -217,22 +198,195 @@ void applySkinSettings(const std::string &skinPath) {
   }
 }
 
+bool beatmapHasSkin(const std::string &beatmapDir) {
+  if (beatmapDir.empty())
+    return false;
+  std::string dir = resolveSkinPath(beatmapDir);
+  if (checkIfExists((dir + "/skin.ini").c_str()) ||
+      checkIfExists((dir + "/skinSettings.ini").c_str()))
+    return true;
+  static const char *prefixes[] = {
+      "hitcircle", "hitcircleoverlay", "approachcircle", "default-", "score-",
+      "sliderb", "sliderfollowcircle", "sliderscorepoint", "reversearrow",
+      "spinner-", "hit0", "hit50", "hit100", "hit300"};
+  std::error_code ec;
+  for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
+    if (!entry.is_regular_file(ec))
+      continue;
+    std::string name = entry.path().filename().string();
+    for (const char *p : prefixes) {
+      if (name.rfind(p, 0) == 0 && IsFileExtension(name.c_str(), ".png"))
+        return true;
+    }
+  }
+  return false;
+}
+
+void applySkinSettings(const std::string &skinPath,
+                       const std::string &beatmapDir, bool useDefaultSkin) {
+  Global.skinScale = Globals::SkinScale();
+  Global.skinHitCirclePrefix = "default";
+  Global.skinScorePrefix = "score";
+  Global.skinComboPrefix = "score";
+  Global.skinScale.skinHitCircleOverlap = 18.0f;
+  Global.skinScale.skinComboOverlap = 0.0f;
+  Global.skinScale.skinScoreOverlap = 0.0f;
+
+  std::vector<std::string> dirs;
+  auto add = [&](const std::string &raw) {
+    if (raw.empty())
+      return;
+    std::string d = resolveSkinPath(raw);
+    if (check_dir(d) &&
+        std::find(dirs.begin(), dirs.end(), d) == dirs.end())
+      dirs.push_back(d);
+  };
+  if (!useDefaultSkin && Global.settings.useBeatmapSkin && beatmapHasSkin(beatmapDir))
+    add(beatmapDir);
+  add(useDefaultSkin ? "resources/default_skin" : (skinPath.empty() ? Global.skinPath : skinPath));
+  add("resources/default_skin");
+
+  // Low priority first: only keys present in a layer override lower layers.
+  // dirs is [beatmap, user skin, default_skin], so iterate in reverse.
+  for (auto it = dirs.rbegin(); it != dirs.rend(); ++it) {
+    const std::string &dir = *it;
+    std::string skinIni = dir + "/skin.ini";
+    if (checkIfExists(skinIni.c_str())) {
+      INISettings ini = loadSkinIni(skinIni);
+      applyIniFonts(ini);
+      applyIniGeneral(ini);
+    }
+    applyUserSkinSettings(dir + "/skinSettings.ini");
+  }
+}
+
+void applyFontOverlapsFromLayers(const std::vector<std::string> &dirs,
+                                 int hitLayer, int comboLayer, int scoreLayer) {
+  auto applyOne = [&](int layer, const char *iniKey,
+                      const char *settingsKey, float fallback, float &target) {
+    target = fallback;
+    if (layer < 0 || layer >= (int)dirs.size())
+      return;
+    const std::string &dir = dirs[layer];
+    std::string skinIni = dir + "/skin.ini";
+    if (checkIfExists(skinIni.c_str())) {
+      INISettings parsed = loadSkinIni(skinIni);
+      bool has = false;
+      int value = 0;
+      if (std::string(iniKey) == "HitCircleOverlap") {
+        has = parsed.fonts.hasHitCircleOverlap;
+        value = parsed.fonts.hitCircleOverlap;
+      } else if (std::string(iniKey) == "ComboOverlap") {
+        has = parsed.fonts.hasComboOverlap;
+        value = parsed.fonts.comboOverlap;
+      } else if (std::string(iniKey) == "ScoreOverlap") {
+        has = parsed.fonts.hasScoreOverlap;
+        value = parsed.fonts.scoreOverlap;
+      }
+      if (has)
+        target = (float)value;
+    }
+    auto settings = readSectionedIni(dir + "/skinSettings.ini");
+    auto scaleIt = settings.find("SkinScale");
+    if (scaleIt != settings.end()) {
+      for (const auto &[key, value] : scaleIt->second) {
+        if (key == settingsKey) {
+          try {
+            target = std::stof(value);
+          } catch (const std::exception &) {
+          }
+        }
+      }
+    }
+  };
+
+  applyOne(hitLayer, "HitCircleOverlap", "skinScale_skinHitCircleOverlap",
+           -2.0f, Global.skinScale.skinHitCircleOverlap);
+  applyOne(comboLayer, "ComboOverlap", "skinScale_skinComboOverlap",
+           0.0f, Global.skinScale.skinComboOverlap);
+  applyOne(scoreLayer, "ScoreOverlap", "skinScale_skinScoreOverlap",
+           0.0f, Global.skinScale.skinScoreOverlap);
+}
+
+static void layerBaseSettings(const std::string &dir, Globals::SkinScale &scale,
+                              std::string &hit, std::string &score,
+                              std::string &combo) {
+  scale = Globals::SkinScale();
+  scale.skinHitCircleOverlap = -2.0f; // osu! default when no skin.ini exists
+  hit = "default";
+  score = "score";
+  combo = "score";
+  std::string skinIni = dir + "/skin.ini";
+  if (checkIfExists(skinIni.c_str())) {
+    INISettings ini = loadSkinIni(skinIni);
+    if (ini.fonts.hasHitCirclePrefix) hit = ini.fonts.hitCirclePrefix;
+    if (ini.fonts.hasScorePrefix) score = ini.fonts.scorePrefix;
+    if (ini.fonts.hasComboPrefix) combo = ini.fonts.comboPrefix;
+    if (ini.fonts.hasHitCircleOverlap)
+      scale.skinHitCircleOverlap = (float)ini.fonts.hitCircleOverlap;
+    if (ini.fonts.hasScoreOverlap)
+      scale.skinScoreOverlap = (float)ini.fonts.scoreOverlap;
+    if (ini.fonts.hasComboOverlap)
+      scale.skinComboOverlap = (float)ini.fonts.comboOverlap;
+  }
+}
+
+void applyLayerSkinSettings(const std::string &skinPath) {
+  std::string dir = resolveSkinPath(skinPath);
+  std::string hit, score, combo;
+  layerBaseSettings(dir, Global.skinScale, hit, score, combo);
+  Global.skinHitCirclePrefix = hit;
+  Global.skinScorePrefix = score;
+  Global.skinComboPrefix = combo;
+  applyUserSkinSettings(dir + "/skinSettings.ini");
+}
+
 bool saveSkinSettings(const std::string &skinPath) {
   std::string dir = resolveSkinPath(skinPath);
   std::string target = dir + "/skinSettings.ini";
+  Globals::SkinScale base;
+  std::string baseHit, baseScore, baseCombo;
+  layerBaseSettings(dir, base, baseHit, baseScore, baseCombo);
+
+  // Only persist explicit overrides relative to this layer's own skin.ini,
+  // so inherited values from lower layers never leak into another skin.
+  std::vector<std::pair<std::string, float>> scaleOverrides;
+  auto curEntries = skinScaleEntries(Global.skinScale);
+  auto baseEntries = skinScaleEntries(base);
+  for (size_t i = 0; i < curEntries.size(); i++) {
+    if (std::abs(curEntries[i].second - baseEntries[i].second) > 0.0001f)
+      scaleOverrides.push_back({curEntries[i].first, *curEntries[i].second});
+  }
+  std::vector<std::pair<std::string, std::string>> fontOverrides;
+  if (Global.skinHitCirclePrefix != baseHit)
+    fontOverrides.push_back({"HitCirclePrefix", Global.skinHitCirclePrefix});
+  if (Global.skinScorePrefix != baseScore)
+    fontOverrides.push_back({"ScorePrefix", Global.skinScorePrefix});
+  if (Global.skinComboPrefix != baseCombo)
+    fontOverrides.push_back({"ComboPrefix", Global.skinComboPrefix});
+
+  if (scaleOverrides.empty() && fontOverrides.empty()) {
+    std::error_code ec;
+    std::filesystem::remove(target, ec);
+    return true;
+  }
+
   std::ofstream ofs(target);
   if (!ofs.is_open()) {
     std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
               << "Failed to open skin settings for write: " << target << std::endl;
     return false;
   }
-  ofs << "[SkinScale]\n";
-  for (const auto &[field, ptr] : skinScaleEntries(Global.skinScale))
-    ofs << field << ":" << *ptr << "\n";
-  ofs << "\n[Fonts]\n";
-  ofs << "HitCirclePrefix:" << Global.skinHitCirclePrefix << "\n";
-  ofs << "ScorePrefix:" << Global.skinScorePrefix << "\n";
-  ofs << "ComboPrefix:" << Global.skinComboPrefix << "\n";
+  if (!scaleOverrides.empty()) {
+    ofs << "[SkinScale]\n";
+    for (const auto &[key, value] : scaleOverrides)
+      ofs << key << ":" << value << "\n";
+  }
+  if (!fontOverrides.empty()) {
+    ofs << "\n[Fonts]\n";
+    for (const auto &[key, value] : fontOverrides)
+      ofs << key << ":" << value << "\n";
+  }
   return true;
 }
 
@@ -315,6 +469,12 @@ void parseSettings() {
                 Global.legacyRender = (bool)std::stoi(keyValue.second);
               } else if (keyValue.first == "meshSliders") {
                 Global.meshSliders = (bool)std::stoi(keyValue.second);
+              } else if (keyValue.first == "useBeatmapSkin") {
+                Global.settings.useBeatmapSkin = (bool)std::stoi(keyValue.second);
+              } else if (keyValue.first == "hdSkinAssets") {
+#ifndef THREEDS_BUILD
+                Global.settings.hdSkinAssets = (bool)std::stoi(keyValue.second);
+#endif
               } else if (keyValue.first == "useTopScreen") {
                 Global.useTopScreen = (bool)std::stoi(keyValue.second);
               } else if (keyValue.first == "touchScreenTouchEnabled") {
@@ -385,6 +545,8 @@ bool saveSettings(const std::string &path) {
   ofs << "sliderTexSize:" << Global.sliderTexSize << "\n";
   ofs << "legacyRender:" << (Global.legacyRender ? 1 : 0) << "\n";
   ofs << "meshSliders:" << (Global.meshSliders ? 1 : 0) << "\n";
+  ofs << "useBeatmapSkin:" << (Global.settings.useBeatmapSkin ? 1 : 0) << "\n";
+  ofs << "hdSkinAssets:" << (Global.settings.hdSkinAssets ? 1 : 0) << "\n";
   ofs << "useTopScreen:" << (Global.useTopScreen ? 1 : 0) << "\n";
   ofs << "touchScreenTouchEnabled:" << (Global.touchScreenTouchEnabled ? 1 : 0) << "\n";
   ofs << "snakeIn:" << (Global.snakeIn ? 1 : 0) << "\n";

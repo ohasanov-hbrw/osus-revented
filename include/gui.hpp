@@ -1,6 +1,7 @@
 #pragma once
 
 #include "raylib.h"
+#include "utils.hpp"
 #include <string>
 #include <vector>
 
@@ -21,7 +22,19 @@ public:
     virtual void render();
     virtual void update();
 
-    inline Rectangle getRect();
+    inline Rectangle getRect() {
+        return GetRaylibOriginR({position.x, position.y, size.x, size.y});
+    }
+};
+
+// Hold-to-repeat helper for +/- buttons. Fires once on press, then after
+// initialDelayMs starts firing every repeatMs while held.
+struct HoldRepeat {
+    double elapsed = 0.0;
+    bool engaged = false;
+    bool repeating = false;
+    int poll(bool held, double frameMs,
+             double initialDelayMs = 350.0, double repeatMs = 60.0);
 };
 
 class ImageObject : public GuiElement {

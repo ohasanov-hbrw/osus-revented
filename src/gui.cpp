@@ -15,9 +15,6 @@ void GuiElement::render() {
    
 }
 
-Rectangle GuiElement::getRect() {
-    return GetRaylibOriginR({position.x, position.y, size.x, size.y});
-}
 
 Button::Button(Vector2 position, Vector2 size, Color color, char* text, Color textcolor, int textsize) 
     : GuiElement(position, size), color(color), text(text), textcolor(textcolor), textsize(textsize)
@@ -69,6 +66,50 @@ void Button::update() {
         action = false;
 }
 
+
+int HoldRepeat::poll(bool held, double frameMs,
+                     double initialDelayMs, double repeatMs) {
+    if (!held) {
+        elapsed = 0.0;
+        engaged = false;
+        repeating = false;
+        return 0;
+    }
+    if (!engaged) {
+        engaged = true;
+        repeating = false;
+        elapsed = 0.0;
+        return 1;
+    }
+
+    elapsed += frameMs;
+    if (!repeating) {
+        if (elapsed < initialDelayMs)
+            return 0;
+        repeating = true;
+        elapsed -= initialDelayMs;
+        int steps = 1;
+        if (repeatMs > 0.0) {
+            while (elapsed >= repeatMs) {
+                elapsed -= repeatMs;
+                steps++;
+            }
+        } else {
+            elapsed = 0.0;
+        }
+        return steps;
+    }
+
+    if (repeatMs <= 0.0)
+        return 0;
+
+    int steps = 0;
+    while (elapsed >= repeatMs) {
+        elapsed -= repeatMs;
+        steps++;
+    }
+    return steps;
+}
 
 ImageObject::ImageObject(Vector2 position, Vector2 size, Color color, float opacity, float rotation, Texture2D * tex)
     : GuiElement(position, size), color(color), opacity(opacity), rotation(rotation), tex(tex)

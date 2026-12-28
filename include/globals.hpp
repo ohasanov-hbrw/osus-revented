@@ -31,6 +31,12 @@
 struct GameSettings {
     bool useDefaultSkin = false;
     bool useDefaultSounds = false;
+    bool useBeatmapSkin = true;
+#ifdef THREEDS_BUILD
+    bool hdSkinAssets = false;
+#else
+    bool hdSkinAssets = true;
+#endif
 };
 
 // Basic input data struct

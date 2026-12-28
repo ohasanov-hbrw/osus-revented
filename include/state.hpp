@@ -58,8 +58,13 @@ private:
   TextBox name;
   Switch skin;
   Switch sound;
+  Switch beatmapSkinToggle;
+  Button beatmapSkinButton;
   TextBox usedskin;
   TextBox usedsound;
+  TextBox usedbeatmapskin;
+  std::string cachedSkinBeatmapDir;
+  bool cachedHasBeatmapSkin = false;
   std::string temp;
   MenuOverlay menu;
   std::vector<SetFileMetadata> beatmapSets;
@@ -263,6 +268,8 @@ private:
     Button minus;
     Button plus;
     Button resetOne;
+    HoldRepeat minusRepeat;
+    HoldRepeat plusRepeat;
   };
   std::vector<Row> rows;
   int scroll = 0;
@@ -274,12 +281,13 @@ private:
   double previewHitTimer = 0.0; // time since last "click"
   float previewSpinnerAngle = 0.0f;
   float previewSpinnerAccum = 0.0f;
+  bool beatmapSkinMode = false;
 
   void layoutRows();
   void ensurePreviewSlider();
   void updatePreviewSliderAnim();
 public:
-  SkinScaleMenu();
+  SkinScaleMenu(bool beatmapSkinMode = false);
   void init() override;
   void render() override;
   void update() override;
@@ -317,6 +325,8 @@ private:
     float maxV = 1.0f;
     Button minus;
     Button plus;
+    HoldRepeat minusRepeat;
+    HoldRepeat plusRepeat;
   };
   std::vector<ToggleRow> toggles;
   std::vector<ValueRow> values;

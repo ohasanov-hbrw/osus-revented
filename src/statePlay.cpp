@@ -66,15 +66,31 @@ PlayMenu::PlayMenu() {
                      {32, 24, 32, 192}, "Default skin", WHITE, 20, 50);
   usedsound = TextBox({leftMostX + 100, bottomMostY - 60}, {200, 20},
                       {32, 24, 32, 192}, "Default sound", WHITE, 20, 50);
+  beatmapSkinToggle = Switch({leftMostX + 220, bottomMostY - 80}, {40, 20}, RED,
+                             GREEN, {32, 24, 32, 192}, BLACK);
+  usedbeatmapskin = TextBox({leftMostX + 100, bottomMostY - 80}, {200, 20},
+                            {32, 24, 32, 192}, "Beatmap skin", WHITE, 20, 50);
+  beatmapSkinButton = Button({leftMostX + 220, bottomMostY - 15}, {150, 20},
+                             {0xAA, 0x00, 0xAA, 192}, (char *)"Beatmap Skin",
+                             BLACK, 20);
 
   skin.position = {leftMostX + 220, bottomMostY - 40};
   sound.position = {leftMostX + 220, bottomMostY - 60};
+  beatmapSkinToggle.position = {leftMostX + 220, bottomMostY - 80};
   usedskin.position = {leftMostX + 100, bottomMostY - 40};
   usedsound.position = {leftMostX + 100, bottomMostY - 60};
+  usedbeatmapskin.position = {leftMostX + 100, bottomMostY - 80};
+  beatmapSkinButton.position = {leftMostX + 220, bottomMostY - 15};
   options.position = {leftMostX + 75, bottomMostY - 15};
   skin.state = Global.settings.useDefaultSkin;
   sound.state = Global.settings.useDefaultSounds;
+  beatmapSkinToggle.state = Global.settings.useBeatmapSkin;
   showOptions = false;
+}
+
+static std::string parentDir(const std::string &path) {
+  size_t slash = path.find_last_of("/\\");
+  return slash == std::string::npos ? "" : path.substr(0, slash);
 }
 
 void PlayMenu::init() {
@@ -365,11 +381,18 @@ void PlayMenu::render() {
   int selection = dynamic_cast<FancyScrollingList *>(menu.elements[0].get())
                       ->currentSelection;
   leftSideBox.Draw(HAlign::Left, VAlign::Top, WHITE);
+  bool hasBeatmapSkin = cachedHasBeatmapSkin &&
+                        Global.settings.useBeatmapSkin &&
+                        !Global.settings.useDefaultSkin;
   if (showOptions) {
     skin.render();
     sound.render();
+    beatmapSkinToggle.render();
     usedskin.render();
     usedsound.render();
+    usedbeatmapskin.render();
+    if (hasBeatmapSkin)
+      beatmapSkinButton.render();
   }
 
   options.render();
@@ -423,13 +446,41 @@ void PlayMenu::update() {
   // select.update();
   // back.update();
   close.update();
+  bool hasBeatmapSkin = cachedHasBeatmapSkin &&
+                        Global.settings.useBeatmapSkin &&
+                        !Global.settings.useDefaultSkin;
   if (showOptions) {
     skin.update();
     sound.update();
+    beatmapSkinToggle.update();
+    if (hasBeatmapSkin)
+      beatmapSkinButton.update();
   }
   options.update();
   if (options.action)
     showOptions = !showOptions;
+
+  if (beatmapSkinToggle.state != Global.settings.useBeatmapSkin) {
+    Global.settings.useBeatmapSkin = beatmapSkinToggle.state;
+    saveSettings();
+  }
+
+  bool openBeatmapSkinSettings =
+      hasBeatmapSkin && showOptions && beatmapSkinButton.action;
+  beatmapSkinButton.action = false;
+
+  if (openBeatmapSkinSettings) {
+    MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+    MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
+    MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
+    Global.gameManager->lastPath = cachedSkinBeatmapDir;
+    Global.CurrentState->unload();
+    Global.CurrentState.reset(new SkinScaleMenu(true));
+    Global.CurrentState->init();
+    MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);
+    MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
+    return;
+  }
 
   if (skin.state != Global.settings.useDefaultSkin)
     Global.settings.useDefaultSkin = skin.state;
@@ -483,8 +534,11 @@ void PlayMenu::update() {
     close.position = {leftMostX + 15, bottomMostY - 15};
     skin.position = {leftMostX + 220, bottomMostY - 40};
     sound.position = {leftMostX + 220, bottomMostY - 60};
+    beatmapSkinToggle.position = {leftMostX + 220, bottomMostY - 80};
     usedskin.position = {leftMostX + 100, bottomMostY - 40};
     usedsound.position = {leftMostX + 100, bottomMostY - 60};
+    usedbeatmapskin.position = {leftMostX + 100, bottomMostY - 80};
+    beatmapSkinButton.position = {leftMostX + 220, bottomMostY - 15};
     options.position = {leftMostX + 75, bottomMostY - 15};
 
     masterVolume.positions[0] = {leftMostX + masterVolume.radius + 10, 240};
@@ -567,6 +621,11 @@ void PlayMenu::update() {
         fancyList->updateTextBox = true;
         fancyList->update();
         inBeatmapView = true;
+        // All .osu files of a set share one folder: check for a beatmap skin
+        // once on entering difficulty view, never per frame or per difficulty.
+        cachedSkinBeatmapDir =
+            currentBeatmaps.empty() ? "" : parentDir(currentBeatmaps[0].path);
+        cachedHasBeatmapSkin = beatmapHasSkin(cachedSkinBeatmapDir);
         auto *selectBtn =
             dynamic_cast<ClickableObject *>(menu.elements[3].get());
         selectBtn->text = "Play";
@@ -614,6 +673,8 @@ void PlayMenu::update() {
       }
       MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
       inBeatmapView = false;
+      cachedHasBeatmapSkin = false;
+      cachedSkinBeatmapDir.clear();
       currentBeatmaps.clear();
       fancyList->objectNames.clear();
       for (const auto &set : beatmapSets) {
