@@ -660,53 +660,50 @@ Image ImageFromImage(Image *image, Rectangle rec){
     return result;
 }
 
+// needs <cmath>
 void DrawTexturePro(Texture2D *texture, Rectangle source, Rectangle dest, Vector2 origin, float rotation, Color tint){
-    // Check if texture is valid
-    if (texture->id > 0){
-		C2D_Image image;
-		image.tex = &texture->tex;
-		Tex3DS_SubTexture subTex = texture->subtex;
-		
+    if(texture->id <= 0) return;
 
-		int x = source.x / texture->baseScale;
-		int y = source.y / texture->baseScale;
-		int endX = (source.x + source.width) / texture->baseScale;
-		int endY = (source.y + source.height) / texture->baseScale;
+    // like raylib, a negative source size means flip
+    bool flipX = source.width < 0;
+    bool flipY = source.height < 0;
 
-        if (x != endX){
-            int deltaX  = endX - x;
-            float texRL = subTex.left - subTex.right;
-            subTex.left    = subTex.left - (float)texRL / subTex.width * x;
-            subTex.right   = subTex.left - (float)texRL / subTex.width * deltaX;
-            subTex.width   = deltaX;
-        }
-        if (y != endY)
-        {
-            float texTB = subTex.top - subTex.bottom;
-            int deltaY  = endY - y;
-            subTex.top     = subTex.top - (float)texTB / subTex.height * y;
-            subTex.bottom  = subTex.top - (float)texTB / subTex.height * deltaY;
-            subTex.height  = deltaY;
-        }
+    // keep everything as floats, in the pixels of the stored texture
+    float x = source.x / texture->baseScale;
+    float y = source.y / texture->baseScale;
+    float w = fabsf(source.width) / texture->baseScale;
+    float h = fabsf(source.height) / texture->baseScale;
+    if(w <= 0.0f || h <= 0.0f) return;
 
+    const Tex3DS_SubTexture &full = texture->subtex;
+    float uPerPixel = (full.right - full.left) / full.width;
+    float vPerPixel = (full.bottom - full.top) / full.height;
 
-		image.subtex = &subTex;
-		
-		C2D_ImageTint c2dTint;
-		//Maybe needs fixing, idk how blend and alpha work
-		c2dTint.corners[0] = {C2D_Color32(tint.r, tint.g, tint.b, tint.a), 1.0f};
-		c2dTint.corners[1] = {C2D_Color32(tint.r, tint.g, tint.b, tint.a), 1.0f};
-		c2dTint.corners[2] = {C2D_Color32(tint.r, tint.g, tint.b, tint.a), 1.0f};
-		c2dTint.corners[3] = {C2D_Color32(tint.r, tint.g, tint.b, tint.a), 1.0f};
+    Tex3DS_SubTexture sub = full;
+    sub.left   = full.left + uPerPixel * x;
+    sub.right  = full.left + uPerPixel * (x + w);
+    sub.top    = full.top + vPerPixel * y;
+    sub.bottom = full.top + vPerPixel * (y + h);
+    // sub.width/height don't matter here: the size on screen comes from params
 
-		float scaleX = (dest.width / source.width) * texture->baseScale;
-		float scaleY = (dest.height / source.height) * texture->baseScale;
+    C2D_Image image;
+    image.tex = &texture->tex;
+    image.subtex = &sub;
 
-		//ADD ROTATION :) I CANT BE F*CKIN BOTHERED
-        //C2D_Prepare();
-		C2D_DrawImageAtRotated(image, dest.x - origin.x + (dest.width / 2.0), dest.y - origin.y + (dest.height / 2.0), 0, 0, &c2dTint, scaleX, scaleY);
-        //C2D_Flush();  //test
-    }
+    C2D_DrawParams params;
+    params.pos.x = dest.x; // where the origin lands on screen
+    params.pos.y = dest.y;
+    params.pos.w = flipX ? -dest.width : dest.width;
+    params.pos.h = flipY ? -dest.height : dest.height;
+    params.center.x = origin.x;
+    params.center.y = origin.y;
+    params.depth = 0.0f;
+    params.angle = rotation * (3.14159265f / 180.0f);
+
+    C2D_ImageTint c2dTint;
+    C2D_PlainImageTint(&c2dTint, C2D_Color32(tint.r, tint.g, tint.b, tint.a), 1.0f);
+
+    C2D_DrawImage(image, &params, &c2dTint);
 }
 
 Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, int dataSize){

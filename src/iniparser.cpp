@@ -1,7 +1,7 @@
 #include "iniparser.hpp"
+#include "fs.hpp"
 #include <algorithm>
 #include <cctype>
-#include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
@@ -133,15 +133,16 @@ INISettings set_settings(const std::map<std::string, std::vector<INIValue>> &ini
 
 INISettings loadSkinIni(const std::string &path) {
     INISettings defaults;
-    std::ifstream ifs(path);
-    if (!ifs.is_open())
+    std::string content = readFileToString(path);
+    if (content.empty())
         return defaults;
 
+    std::istringstream iss(content);
     std::map<std::string, std::vector<INIValue>> ini;
     std::string currentHeader;
     std::string line;
 
-    while (std::getline(ifs, line)) {
+    while (std::getline(iss, line)) {
         line = stripComment(line);
         line = trim(line);
         if (line.empty())

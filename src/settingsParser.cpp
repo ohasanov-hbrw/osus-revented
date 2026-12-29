@@ -3,9 +3,15 @@
 #include "globals.hpp"
 #include "iniparser.hpp"
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
+#ifdef THREEDS_BUILD
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <map>
 #include <string_view>
 #include <utility>
@@ -40,12 +46,13 @@ static std::string trimIni(std::string_view s) {
 static std::map<std::string, std::vector<std::pair<std::string, std::string>>>
 readSectionedIni(const std::string &path) {
   std::map<std::string, std::vector<std::pair<std::string, std::string>>> ini;
-  std::ifstream ifs(path);
-  if (!ifs.is_open())
+  std::string content = readFileToString(path);
+  if (content.empty())
     return ini;
+  std::istringstream iss(content);
   std::string section;
   std::string line;
-  while (std::getline(ifs, line)) {
+  while (std::getline(iss, line)) {
     size_t comment = line.find("//");
     if (comment != std::string::npos)
       line.erase(comment);
@@ -111,10 +118,51 @@ std::string resolveSkinPath(const std::string &skinPath) {
   return Global.GameBinaryPath + "/" + p;
 }
 
+static bool skinDirExists(const std::string &dir) {
+#ifdef THREEDS_BUILD
+  // std::filesystem can fail on 3DS sdmc:/ paths; use raw POSIX devoptab calls.
+  DIR *d = opendir(dir.c_str());
+  if (d != nullptr) {
+    closedir(d);
+    return true;
+  }
+  return false;
+#else
+  return check_dir(dir) != 0;
+#endif
+}
+
+static std::vector<std::string> listSubdirs(const std::string &dir) {
+  std::vector<std::string> names;
+#ifdef THREEDS_BUILD
+  DIR *d = opendir(dir.c_str());
+  if (d != nullptr) {
+    struct dirent *ent;
+    while ((ent = readdir(d)) != nullptr) {
+      std::string name = ent->d_name;
+      if (name.empty() || name[0] == '.')
+        continue;
+      struct stat st;
+      if (stat((dir + "/" + name).c_str(), &st) == 0 && S_ISDIR(st.st_mode))
+        names.push_back(name);
+    }
+    closedir(d);
+  }
+#else
+  std::error_code ec;
+  for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
+    if (entry.is_directory(ec))
+      names.push_back(entry.path().filename().string());
+  }
+#endif
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
 std::vector<std::string> getAvailableSkins() {
   std::vector<std::string> skins;
   auto add = [&](const std::string &relative) {
-    if (!check_dir(resolveSkinPath(relative)))
+    if (!skinDirExists(resolveSkinPath(relative)))
       return;
     if (std::find(skins.begin(), skins.end(), relative) == skins.end())
       skins.push_back(relative);
@@ -123,31 +171,17 @@ std::vector<std::string> getAvailableSkins() {
   add("resources/default_skin");
   add("resources/skin");
 
-  std::error_code ec;
   std::string resourcesDir = resolveSkinPath("resources");
-  std::vector<std::string> baseDirs;
-  for (const auto &entry : std::filesystem::directory_iterator(resourcesDir, ec)) {
-    if (!entry.is_directory(ec))
-      continue;
-    std::string name = entry.path().filename().string();
+  for (const auto &name : listSubdirs(resourcesDir)) {
     if (name == "default_skin" || name == "skin" || name == "external")
       continue;
-    if (std::filesystem::exists(entry.path() / "skin.ini", ec))
-      baseDirs.push_back("resources/" + name);
+    if (checkIfExists((resourcesDir + "/" + name + "/skin.ini").c_str()))
+      add("resources/" + name);
   }
-  std::sort(baseDirs.begin(), baseDirs.end());
-  for (const auto &dir : baseDirs)
-    add(dir);
 
   std::string externalDir = resolveSkinPath("resources/external");
-  std::vector<std::string> externalDirs;
-  for (const auto &entry : std::filesystem::directory_iterator(externalDir, ec)) {
-    if (entry.is_directory(ec))
-      externalDirs.push_back("resources/external/" + entry.path().filename().string());
-  }
-  std::sort(externalDirs.begin(), externalDirs.end());
-  for (const auto &dir : externalDirs)
-    add(dir);
+  for (const auto &name : listSubdirs(externalDir))
+    add("resources/external/" + name);
 
   return skins;
 }
@@ -209,6 +243,22 @@ bool beatmapHasSkin(const std::string &beatmapDir) {
       "hitcircle", "hitcircleoverlay", "approachcircle", "default-", "score-",
       "sliderb", "sliderfollowcircle", "sliderscorepoint", "reversearrow",
       "spinner-", "hit0", "hit50", "hit100", "hit300"};
+#ifdef THREEDS_BUILD
+  DIR *d = opendir(dir.c_str());
+  if (d == nullptr)
+    return false;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != nullptr) {
+    std::string name = ent->d_name;
+    for (const char *p : prefixes) {
+      if (name.rfind(p, 0) == 0 && IsFileExtension(name.c_str(), ".png")) {
+        closedir(d);
+        return true;
+      }
+    }
+  }
+  closedir(d);
+#else
   std::error_code ec;
   for (const auto &entry : std::filesystem::directory_iterator(dir, ec)) {
     if (!entry.is_regular_file(ec))
@@ -219,6 +269,7 @@ bool beatmapHasSkin(const std::string &beatmapDir) {
         return true;
     }
   }
+#endif
   return false;
 }
 
@@ -237,8 +288,7 @@ void applySkinSettings(const std::string &skinPath,
     if (raw.empty())
       return;
     std::string d = resolveSkinPath(raw);
-    if (check_dir(d) &&
-        std::find(dirs.begin(), dirs.end(), d) == dirs.end())
+    if (std::find(dirs.begin(), dirs.end(), d) == dirs.end())
       dirs.push_back(d);
   };
   if (!useDefaultSkin && Global.settings.useBeatmapSkin && beatmapHasSkin(beatmapDir))
@@ -366,34 +416,35 @@ bool saveSkinSettings(const std::string &skinPath) {
     fontOverrides.push_back({"ComboPrefix", Global.skinComboPrefix});
 
   if (scaleOverrides.empty() && fontOverrides.empty()) {
-    std::error_code ec;
-    std::filesystem::remove(target, ec);
+    std::remove(target.c_str());
     return true;
   }
 
-  std::ofstream ofs(target);
-  if (!ofs.is_open()) {
+  std::string out;
+  if (!scaleOverrides.empty()) {
+    out += "[SkinScale]\n";
+    for (const auto &[key, value] : scaleOverrides) {
+      out += key + ":" + std::to_string(value) + "\n";
+    }
+  }
+  if (!fontOverrides.empty()) {
+    out += "\n[Fonts]\n";
+    for (const auto &[key, value] : fontOverrides)
+      out += key + ":" + value + "\n";
+  }
+  if (!writeStringToFile(target, out)) {
     std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
               << "Failed to open skin settings for write: " << target << std::endl;
     return false;
-  }
-  if (!scaleOverrides.empty()) {
-    ofs << "[SkinScale]\n";
-    for (const auto &[key, value] : scaleOverrides)
-      ofs << key << ":" << value << "\n";
-  }
-  if (!fontOverrides.empty()) {
-    ofs << "\n[Fonts]\n";
-    for (const auto &[key, value] : fontOverrides)
-      ofs << key << ":" << value << "\n";
   }
   return true;
 }
 
 void parseSettings() {
-  std::ifstream ifs(Global.GameBinaryPath + "/resources/settings.ini");
+  std::string content = readFileToString(Global.GameBinaryPath + "/resources/settings.ini");
   std::string line;
-  if (ifs.is_open()) {
+  if (!content.empty()) {
+    std::istringstream ifs(content);
     std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
               << "Settings ini opened.\n";
     while (std::getline(ifs, line)) {
@@ -526,12 +577,7 @@ void parseSettings() {
 
 bool saveSettings(const std::string &path) {
   std::string target = path.empty() ? (Global.GameBinaryPath + "/resources/settings.ini") : path;
-  std::ofstream ofs(target);
-  if (!ofs.is_open()) {
-    std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
-              << "Failed to open settings for write: " << target << std::endl;
-    return false;
-  }
+  std::ostringstream ofs;
   ofs << "[Settings]\n";
   ofs << "circleSector:" << Global.circleSector << "\n";
   ofs << "BackgroundR:" << (int)Global.Background.r << "\n";
@@ -571,6 +617,10 @@ bool saveSettings(const std::string &path) {
   ofs << "showTimePlayed:" << Global.settings.showTimePlayed << "\n";
   ofs << "blurBackground:" << Global.settings.blurBackground << "\n";
   ofs << "dimBackground:" << Global.settings.dimBackground << "\n";
+  if (!writeStringToFile(target, ofs.str())) {
+    std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m" << "Failed to open settings for write: " << target << std::endl;
+    return false;
+  }
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m" << "Saved settings to " << target << std::endl;
   return true;
 }

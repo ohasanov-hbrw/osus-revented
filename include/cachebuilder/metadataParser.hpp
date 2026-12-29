@@ -32,6 +32,9 @@ struct SetFileMetadata {
 };
 
 void buildFileMap(const std::string& rootPath);
+// Incremental version for the update thread: call Step until it returns true.
+void buildFileMapBegin(const std::string &rootPath);
+bool buildFileMapStep(double budgetMs = 25.0);
 void listAllMaps();
 void clearFileMap();
 void addFileToMap(const std::string& path);

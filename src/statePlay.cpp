@@ -639,6 +639,13 @@ void PlayMenu::update() {
         unloadLoaderThread(false);
         MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
         Global.selectedPath = currentBeatmaps[selection].path;
+        if (!checkIfExists(Global.selectedPath.c_str())) {
+          std::cout << "\e[1;38;5;52m[ERR] \e[38;5;52m"
+                    << "Beatmap file not found (rebuild database?): "
+                    << Global.selectedPath << std::endl;
+          MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
+          return;
+        }
         MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
 
         MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);

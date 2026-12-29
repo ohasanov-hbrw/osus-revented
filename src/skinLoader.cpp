@@ -3,9 +3,14 @@
 #include "gamemanager.hpp"
 #include "globals.hpp"
 #include "settingsParser.hpp"
+#include "time_util.hpp"
+#include "utils.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <dirent.h>
 #include <filesystem>
+#include <unordered_set>
 
 namespace SkinLoader {
 
@@ -20,9 +25,16 @@ bool hdModeEnabled() {
 
 std::vector<std::string> layers(bool includeBeatmap, bool useDefaultSkin) {
   std::vector<std::string> result;
+  // Don't gate layers on std::filesystem::exists: on 3DS sdmc:/ paths can fail
+  // there. findTexture() probes files directly and falls through if a layer is
+  // missing.
   auto add = [&](const std::string &dir) {
-    if (!dir.empty() && check_dir(resolveSkinPath(dir)))
-      result.push_back(dir);
+    if (dir.empty())
+      return;
+    // Store resolved paths: on 3DS these need the sdmc:/3ds/ prefix for fopen.
+    std::string resolved = resolveSkinPath(dir);
+    if (std::find(result.begin(), result.end(), resolved) == result.end())
+      result.push_back(resolved);
   };
 
   if (includeBeatmap && !Global.settings.useDefaultSkin &&
@@ -32,8 +44,6 @@ std::vector<std::string> layers(bool includeBeatmap, bool useDefaultSkin) {
   }
   add(useDefaultSkin ? "resources/default_skin" : Global.skinPath);
   add("resources/default_skin");
-  // Deduplicate (e.g. when active skin already is resources/default_skin).
-  result.erase(std::unique(result.begin(), result.end()), result.end());
   return result;
 }
 
@@ -61,25 +71,71 @@ struct TextureMatch {
   bool is2x = false;
 };
 
-static TextureMatch findTexture(const std::vector<std::string> &dirs,
-                                const std::vector<std::string> &names) {
+static std::string toLower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(),
+                 [](unsigned char c) { return (char)std::tolower(c); });
+  return s;
+}
+
+// One directory listing per layer avoids hundreds of per-candidate fopen()s
+// on slow 3DS sd-card I/O.
+struct LayerIndex {
+  std::unordered_set<std::string> files;
+};
+
+static LayerIndex indexLayer(const std::string &dir) {
+  LayerIndex out;
+  DIR *d = opendir(dir.c_str());
+  if (d == nullptr)
+    return out;
+  struct dirent *ent;
+  while ((ent = readdir(d)) != nullptr) {
+    std::string name = ent->d_name;
+    if (name == "." || name == "..")
+      continue;
+    out.files.insert(toLower(name));
+  }
+  closedir(d);
+  return out;
+}
+
+static std::vector<LayerIndex> indexLayers(const std::vector<std::string> &dirs) {
+  std::vector<LayerIndex> out;
+  out.reserve(dirs.size());
+  for (const auto &dir : dirs)
+    out.push_back(indexLayer(dir));
+  return out;
+}
+
+static TextureMatch findTextureInIndex(
+    const std::vector<std::string> &dirs,
+    const std::vector<LayerIndex> &indices,
+    const std::vector<std::string> &names) {
   const bool hd = hdModeEnabled();
-  for (size_t di = 0; di < dirs.size(); di++) {
+  for (size_t di = 0; di < dirs.size() && di < indices.size(); di++) {
     const std::string &dir = dirs[di];
+    const auto &files = indices[di].files;
     // Candidate priority wins over @2x: prefer the HD variant of the first
     // matching candidate rather than an HD variant of a lower-priority one.
     for (const auto &name : names) {
       if (hd) {
-        std::string hdPath = dir + "/" + stemOf(name) + "@2x.png";
-        if (checkIfExists(hdPath.c_str()))
+        std::string hdName = toLower(stemOf(name) + "@2x.png");
+        if (files.count(hdName)) {
+          std::string hdPath = dir + "/" + stemOf(name) + "@2x.png";
           return {(int)di, hdPath, true};
+        }
       }
-      std::string path = dir + "/" + name;
-      if (checkIfExists(path.c_str()))
-        return {(int)di, path, false};
+      if (files.count(toLower(name)))
+        return {(int)di, dir + "/" + name, false};
     }
   }
   return {};
+}
+
+static TextureMatch findTexture(const std::vector<std::string> &dirs,
+                                const std::vector<std::string> &names) {
+  std::vector<LayerIndex> indices = indexLayers(dirs);
+  return findTextureInIndex(dirs, indices, names);
 }
 
 Texture2D loadTexture(const std::vector<std::string> &dirs,
@@ -93,71 +149,81 @@ Texture2D loadTexture(const std::vector<std::string> &dirs,
   return loadSingleTexture(match.path, match.is2x);
 }
 
-void loadGameplaySkinTextures(GameManager &gm,
-                              const std::vector<std::string> &dirs,
-                              bool onlyIfEmpty) {
-  auto assign = [&](Texture2D &slot, const std::vector<std::string> &names) {
+namespace {
+struct LoadSlot {
+  Texture2D *target = nullptr;
+  std::string path;
+  bool is2x = false;
+  int layer = -1;
+  int *sourceLayer = nullptr;
+};
+
+struct SkinLoadJob {
+  bool active = false;
+  bool onlyIfEmpty = false;
+  size_t cursor = 0;
+  std::vector<std::string> dirs;
+  std::vector<LoadSlot> slots;
+  int hitLayer = -1, comboLayer = -1, scoreLayer = -1;
+};
+SkinLoadJob g_job;
+}
+
+void beginGameplaySkinLoad(GameManager &gm,
+                           const std::vector<std::string> &dirs,
+                           bool onlyIfEmpty) {
+  g_job = SkinLoadJob{};
+  g_job.active = true;
+  g_job.onlyIfEmpty = onlyIfEmpty;
+  g_job.dirs = dirs;
+  std::vector<LayerIndex> indices = indexLayers(dirs);
+
+  auto add = [&](Texture2D &slot, const std::vector<std::string> &names,
+                 int *sourceLayer = nullptr) {
+    TextureMatch m = findTextureInIndex(dirs, indices, names);
+    if (sourceLayer && *sourceLayer < 0)
+      *sourceLayer = m.layer;
     if (onlyIfEmpty && slot.id != 0)
       return;
-    if (!onlyIfEmpty)
-      UnloadTexture(&slot);
-    slot = loadTexture(dirs, names);
+    if (m.layer < 0)
+      return;
+    g_job.slots.push_back({&slot, m.path, m.is2x, m.layer, sourceLayer});
   };
 
-  assign(gm.hitCircle, {"hitcircle.png"});
-  assign(gm.hitCircleOverlay, {"hitcircleoverlay.png"});
-  assign(gm.selectCircle, {"hitcircleselect.png"});
-  assign(gm.approachCircle, {"approachcircle.png"});
-  assign(gm.hit0, {"hit0.png"});
-  assign(gm.hit50, {"hit50.png"});
-  assign(gm.hit100, {"hit100.png"});
-  assign(gm.hit300, {"hit300.png"});
-  assign(gm.sliderscorepoint, {"sliderscorepoint.png"});
-  assign(gm.sliderfollow, {"sliderfollowcircle.png"});
-  assign(gm.reverseArrow, {"reversearrow.png"});
-  assign(gm.spinnerCircle, {"spinner-circle.png"});
-  assign(gm.spinnerMetre, {"spinner-metre.png"});
-  assign(gm.spinnerBottom, {"spinner-bottom.png"});
-  assign(gm.spinnerTop, {"spinner-top.png"});
-  assign(gm.spinnerApproachCircle, {"spinner-approachcircle.png"});
-  assign(gm.spinnerBack, {"spinner-background.png"});
+  add(gm.hitCircle, {"hitcircle.png"});
+  add(gm.hitCircleOverlay, {"hitcircleoverlay.png"});
+  add(gm.selectCircle, {"hitcircleselect.png"});
+  add(gm.approachCircle, {"approachcircle.png"});
+  add(gm.hit0, {"hit0.png"});
+  add(gm.hit50, {"hit50.png"});
+  add(gm.hit100, {"hit100.png"});
+  add(gm.hit300, {"hit300.png"});
+  add(gm.sliderscorepoint, {"sliderscorepoint.png"});
+  add(gm.sliderfollow, {"sliderfollowcircle.png"});
+  add(gm.reverseArrow, {"reversearrow.png"});
+  add(gm.spinnerCircle, {"spinner-circle.png"});
+  add(gm.spinnerMetre, {"spinner-metre.png"});
+  add(gm.spinnerBottom, {"spinner-bottom.png"});
+  add(gm.spinnerTop, {"spinner-top.png"});
+  add(gm.spinnerApproachCircle, {"spinner-approachcircle.png"});
+  add(gm.spinnerBack, {"spinner-background.png"});
 
   const std::string combo = Global.skinComboPrefix;
   const std::string hit = Global.skinHitCirclePrefix;
   const std::string score = Global.skinScorePrefix;
-  int hitLayer = -1, comboLayer = -1, scoreLayer = -1;
-  auto assignWithLayer = [&](Texture2D &slot,
-                             const std::vector<std::string> &names,
-                             int &sourceLayer) {
-    if (onlyIfEmpty && slot.id != 0) {
-      if (sourceLayer < 0)
-        sourceLayer = findTexture(dirs, names).layer;
-      return;
-    }
-    if (!onlyIfEmpty)
-      UnloadTexture(&slot);
-    int layer = -1;
-    slot = loadTexture(dirs, names, &layer);
-    if (sourceLayer < 0 && slot.id != 0)
-      sourceLayer = layer;
-  };
   for (int d = 0; d < 10; d++) {
     const std::string dig = std::to_string(d);
-    assignWithLayer(gm.numbers[d],
-                    {combo + "-" + dig + ".png", hit + "-" + dig + ".png",
-                     "default-" + dig + ".png"},
-                    comboLayer);
-    assignWithLayer(gm.hitCircleNumbers[d],
-                    {hit + "-" + dig + ".png", combo + "-" + dig + ".png",
-                     "default-" + dig + ".png"},
-                    hitLayer);
-    assignWithLayer(gm.scoreNumbers[d],
-                    {score + "-" + dig + ".png", combo + "-" + dig + ".png",
-                     "default-" + dig + ".png"},
-                    scoreLayer);
+    add(gm.numbers[d],
+        {combo + "-" + dig + ".png", hit + "-" + dig + ".png",
+         "default-" + dig + ".png"}, &g_job.comboLayer);
+    add(gm.hitCircleNumbers[d],
+        {hit + "-" + dig + ".png", combo + "-" + dig + ".png",
+         "default-" + dig + ".png"}, &g_job.hitLayer);
+    add(gm.scoreNumbers[d],
+        {score + "-" + dig + ".png", combo + "-" + dig + ".png",
+         "default-" + dig + ".png"}, &g_job.scoreLayer);
   }
 
-  int frameCount = 0;
   for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
     char name[32], padded[32];
     std::snprintf(name, sizeof(name), "sliderb%d.png", i);
@@ -165,30 +231,54 @@ void loadGameplaySkinTextures(GameManager &gm,
     std::vector<std::string> names = {name, padded};
     if (i == 0)
       names.push_back("sliderb.png");
-    Texture2D frame = loadTexture(dirs, names);
-    if (frame.id == 0)
+    TextureMatch m = findTextureInIndex(dirs, indices, names);
+    if (m.layer < 0)
       break;
-    Texture2D &slot = gm.sliderbFrames[i];
-    if (onlyIfEmpty && slot.id != 0) {
-      UnloadTexture(&frame);
-    } else {
-      if (!onlyIfEmpty)
-        UnloadTexture(&slot);
-      slot = frame;
-    }
+    if (onlyIfEmpty && gm.sliderbFrames[i].id != 0)
+      continue;
+    g_job.slots.push_back({&gm.sliderbFrames[i], m.path, m.is2x, m.layer});
+  }
+}
+
+bool stepGameplaySkinLoad(GameManager &gm, double budgetMs) {
+  if (!g_job.active)
+    return true;
+  double start = getGlobalTimer();
+  while (g_job.cursor < g_job.slots.size()) {
+    const LoadSlot &s = g_job.slots[g_job.cursor++];
+    if (!g_job.onlyIfEmpty)
+      UnloadTexture(s.target);
+    *s.target = loadSingleTexture(s.path, s.is2x);
+    if (s.sourceLayer && *s.sourceLayer < 0 && s.target->id != 0)
+      *s.sourceLayer = s.layer;
+    if (getGlobalTimer() - start >= budgetMs)
+      return false;
+  }
+
+  int frameCount = 0;
+  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
+    if (gm.sliderbFrames[i].id == 0)
+      break;
     frameCount = i + 1;
   }
   if (frameCount > 0) {
     gm.sliderbFrameCount = frameCount;
     gm.sliderb = gm.sliderbFrames[0];
   }
-
-  // Each digit set's overlap comes from the layer that supplied its digits.
-  applyFontOverlapsFromLayers(dirs, hitLayer, comboLayer, scoreLayer);
-
+  applyFontOverlapsFromLayers(g_job.dirs, g_job.hitLayer, g_job.comboLayer,
+                              g_job.scoreLayer);
   gm.renderSpinnerBack   = gm.spinnerBack.id != 0;
   gm.renderSpinnerMetre  = gm.spinnerMetre.id != 0;
   gm.renderSpinnerCircle = gm.spinnerCircle.id != 0;
+  g_job.active = false;
+  return true;
+}
+
+void loadGameplaySkinTextures(GameManager &gm,
+                              const std::vector<std::string> &dirs,
+                              bool onlyIfEmpty) {
+  beginGameplaySkinLoad(gm, dirs, onlyIfEmpty);
+  while (!stepGameplaySkinLoad(gm, 1000.0)) {}
 }
 
 void filterGameplaySkinTextures(GameManager &gm) {

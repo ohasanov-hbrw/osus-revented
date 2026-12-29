@@ -185,7 +185,7 @@ GameFile Parser::parseMetadata(std::string filename) {
         }
     }
 
-    fclose(file); // Always close your file handle
+    fclose(file);
     return gameFile;
 }
 
@@ -261,8 +261,8 @@ GameFile Parser::parse(std::string filename){
 
 	int numLines = 0;
 	FILE* lineCounter = fopen(filename.c_str(), "rb");
-	setvbuf ( lineCounter , NULL , _IOFBF , 32768 );
 	if (lineCounter != nullptr){
+		setvbuf ( lineCounter , NULL , _IOFBF , 32768 );
 		char buf[4096];
 		size_t nread;
 		bool sawCR = false;

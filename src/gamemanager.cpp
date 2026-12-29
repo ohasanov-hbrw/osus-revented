@@ -2090,11 +2090,19 @@ void GameManager::loadGameTextures() {
     temprenderSpinnerBack = false;
 
     // Layered skin load: beatmap -> active skin -> default_skin.
+    // Resolved now, decoded incrementally in step 1 (<=30ms per render frame).
     applySkinSettings(Global.skinPath, lastPath, Global.settings.useDefaultSkin);
-    SkinLoader::loadGameplaySkinTextures(
+    SkinLoader::beginGameplaySkinLoad(
         *this, SkinLoader::layers(Global.settings.useBeatmapSkin, Global.settings.useDefaultSkin), true);
-    SkinLoader::filterGameplaySkinTextures(*this);
-    texLoadStep = 4;
+    texLoadStep = 1;
+    return;
+  }
+
+  if (texLoadStep == 1) {
+    if (SkinLoader::stepGameplaySkinLoad(*this, 30.0)) {
+      SkinLoader::filterGameplaySkinTextures(*this);
+      texLoadStep = 4;
+    }
     return;
   }
 

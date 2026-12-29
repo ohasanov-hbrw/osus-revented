@@ -97,6 +97,7 @@ static constexpr float SKIN_LIST_BOTTOM = 80.0f; // distance from bottom edge
 
 struct SkinScalePreviewResources {
   bool texturesLoaded = false;
+  bool texturesStarted = false;
   bool texturesNeedUnload = false;
   Slider *slider = nullptr;
   bool sliderReady = false;
@@ -439,6 +440,7 @@ void unloadSkinScalePreviewTextures() {
   SkinLoader::unloadGameplaySkinTextures(*gm);
   UnloadTexture(&gm->sliderout);
   g_skinPreview.texturesLoaded = false;
+  g_skinPreview.texturesStarted = false;
   g_skinPreview.texturesNeedUnload = false;
 }
 
@@ -466,9 +468,14 @@ void loadSkinScalePreviewTextures() {
   GameManager *gm = GameManager::getInstance();
   if (!gm || g_skinPreview.texturesLoaded)
     return;
-  applySkinSettings(Global.skinPath, g_previewBeatmapDir,
-                    Global.settings.useDefaultSkin);
-  SkinLoader::loadGameplaySkinTextures(*gm, previewLayers(), false);
+  if (!g_skinPreview.texturesStarted) {
+    applySkinSettings(Global.skinPath, g_previewBeatmapDir,
+                      Global.settings.useDefaultSkin);
+    SkinLoader::beginGameplaySkinLoad(*gm, previewLayers(), false);
+    g_skinPreview.texturesStarted = true;
+  }
+  if (!SkinLoader::stepGameplaySkinLoad(*gm, 30.0))
+    return;
   // Keep the edited layer's own scale/overlap values visible while editing.
   Global.skinScale = g_skinPreview.uiScale;
   SkinLoader::filterGameplaySkinTextures(*gm);
@@ -678,6 +685,9 @@ void SkinScaleMenu::render() {
   float cs = 54.48f * 2.0f;
 
   // ---------------- Top half: preview ----------------
+  // Wait until the incremental texture load finishes before drawing any demo
+  // objects (circle, slider, spinner, combo/score numbers).
+  if (g_skinPreview.texturesLoaded) {
   GameManager *gm = GameManager::getInstance();
   if (previewPage == 0) {
     renderCirclePreviewOwn(&gm->hitCircle, &gm->hitCircleOverlay,
@@ -794,6 +804,7 @@ void SkinScaleMenu::render() {
   DrawCNumbersRight(123450, rightMostX - 25, topMostY + 60, 0.5f,
                     Fade(WHITE, 0.85f), &gm->scoreNumbers[0],
                     Global.skinScale.skinScoreOverlap);
+  }
 
   // ---------------- Bottom half: list ----------------
   float y0 = topMostY + SKIN_LIST_TOP;

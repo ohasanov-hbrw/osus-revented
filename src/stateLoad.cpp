@@ -171,6 +171,17 @@ void LoadMenu::update() {
     MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   };
 
+  if (mapDbPending) {
+    if (buildFileMapStep(25.0)) {
+      decideNamesForSets();
+      mapDbPending = false;
+      Global.doingTimeConsumingOp = false;
+      if (!pendingReport.empty())
+        report(pendingReport, pendingReportColor);
+    }
+    return;
+  }
+
   MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   Global.enableMouse = true;
   dir_list.update();
@@ -285,16 +296,15 @@ void LoadMenu::update() {
              LOAD_SUCCESS);
     }
   } else {
-    buildFileMap(finalPath);
-    decideNamesForSets();
-
-    if (already) {
-      report("Already extracted: " + shortName(base), LOAD_WARN);
-    } else {
-      report("Imported " + shortName(base) + " (" +
-                 std::to_string(stats.osuFiles) + " maps)",
-             LOAD_SUCCESS);
-    }
+    pendingReport = already
+                        ? ("Already extracted: " + shortName(base))
+                        : ("Imported " + shortName(base) + " (" +
+                           std::to_string(stats.osuFiles) + " maps)");
+    pendingReportColor = already ? LOAD_WARN : LOAD_SUCCESS;
+    buildFileMapBegin(finalPath);
+    mapDbPending = true;
+    Global.doingTimeConsumingOp = true;
+    return;
   }
 
   Global.doingTimeConsumingOp = false;

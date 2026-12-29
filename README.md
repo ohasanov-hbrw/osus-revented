@@ -65,7 +65,7 @@ To actually build the game follow the steps below:
 
 When you have only changed the files in the `src` folder, use `./3dsmakefast.sh` to not waste time on recompiling the other libraries every time... To run the program, use the `.3dsx` file or create a `.cia` file using `makerom`. Just google for more information!
 
-The 3DS build expects the `sdmc:/3ds/beatmaps` and `sdmc:/3ds/resources` folders to exist. Just create a beatmaps folder on your SD Card and extract the beatmaps into it. Also copy the resources folder with the skins.
+The 3DS build expects the `sdmc:/3ds/osus/beatmaps` and `sdmc:/3ds/osus/resources` folders to exist. Just create a beatmaps folder on your SD Card and extract the beatmaps into it. Also copy the resources folder with the skins.
 
 >(note: these scrips compile with 12-16 threads, the numbers may need to be changed on your pc... be warned)
 
@@ -121,7 +121,7 @@ Beatmaps are not bundled or hosted here; users are expected to source beatmaps t
 - [x] Add snake in and snake out for sliders
 - [ ] Add changeble resolution for modern sliders
 - [x] Optimize vertices to be able to be rendered with triangle strip commands (technically there i think)
-- [ ] Fix 1px offsets that are happening on the 3ds build when rendering stuff with float coordinates
+- [x] Fix 1px offsets that are happening on the 3ds build when rendering stuff with float coordinates
 - [ ] Show gameplay on both screens on 3ds
 - [x] Actually make the UI for the settings menu
 

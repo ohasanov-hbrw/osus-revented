@@ -176,14 +176,14 @@ struct Globals {
     long long errorDiv = 0;
     // Locations of critical system components
     #ifdef THREEDS_BUILD
-        std::string Path = "sdmc:/3ds";//std::filesystem::current_path().string();
-        std::string BeatmapLocation = "sdmc:/3ds/beatmaps";
-        std::string GameBinaryPath = "sdmc:/3ds";//std::filesystem::current_path().string();
-        std::string selectedPath = "sdmc:/3ds";
-        std::string CurrentLocation = "sdmc:/3ds";
-        std::string RemoveToRelative = "sdmc:/3ds";
-        std::string DatabaseLocation = "sdmc:/3ds/database";
-        std::string ScoreLocation = "sdmc:/3ds/scores";
+        std::string Path = "sdmc:/3ds/osus";//std::filesystem::current_path().string();
+        std::string BeatmapLocation = "sdmc:/3ds/osus/beatmaps";
+        std::string GameBinaryPath = "sdmc:/3ds/osus";//std::filesystem::current_path().string();
+        std::string selectedPath = "sdmc:/3ds/osus";
+        std::string CurrentLocation = "sdmc:/3ds/osus";
+        std::string RemoveToRelative = "sdmc:/3ds/osus";
+        std::string DatabaseLocation = "sdmc:/3ds/osus/database";
+        std::string ScoreLocation = "sdmc:/3ds/osus/scores";
     #endif
     #ifndef THREEDS_BUILD
         std::string Path = std::filesystem::current_path().string();

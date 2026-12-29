@@ -164,10 +164,38 @@ int on_extract_entry(const char *filename, void *arg) {
 
 // Check if a file exists or not
 bool checkIfExists(const char *name){
-    if (FILE *file = fopen(name, "r")) {
+    if (FILE *file = fopen(name, "rb")) {
         fclose(file);
         return true;
     } else {
         return false;
     }   
+}
+
+// Read whole file using the same raw fopen("rb") path handling as LoadFileData,
+// which works with 3DS sdmc:/ paths where std::ifstream may not.
+std::string readFileToString(const std::string &path) {
+    FILE *file = fopen(path.c_str(), "rb");
+    if (!file)
+        return std::string();
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    std::string out;
+    if (size > 0) {
+        out.resize(static_cast<size_t>(size));
+        size_t got = fread(&out[0], 1, static_cast<size_t>(size), file);
+        out.resize(got);
+    }
+    fclose(file);
+    return out;
+}
+
+bool writeStringToFile(const std::string &path, const std::string &content) {
+    FILE *file = fopen(path.c_str(), "wb");
+    if (!file)
+        return false;
+    size_t written = fwrite(content.data(), 1, content.size(), file);
+    fclose(file);
+    return written == content.size();
 }

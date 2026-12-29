@@ -21,6 +21,13 @@ Texture2D loadTexture(const std::vector<std::string> &dirs,
                       const std::vector<std::string> &names,
                       int *outLayer = nullptr);
 
+// Incremental load for the render thread's textureOps(): Begin resolves paths,
+// Step decodes textures with a per-frame time budget and returns true when done.
+void beginGameplaySkinLoad(GameManager &gm,
+                           const std::vector<std::string> &dirs,
+                           bool onlyIfEmpty);
+bool stepGameplaySkinLoad(GameManager &gm, double budgetMs = 30.0);
+
 // Loads every gameplay skin element into gm using layered gap-filling.
 // Existing slots are kept when onlyIfEmpty is true (lower layers fill gaps).
 void loadGameplaySkinTextures(GameManager &gm,

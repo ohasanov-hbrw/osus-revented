@@ -356,6 +356,9 @@ private:
   std::string statusMessage;
   Color statusColor = {120, 220, 140, 255};
   double statusUntil = 0.0;
+  bool mapDbPending = false;
+  std::string pendingReport;
+  Color pendingReportColor = {120, 220, 140, 255};
 
   void rebuildDirList();
 
@@ -382,6 +385,7 @@ private:
   Popup popup;
   Popup confirmPopup;
   bool dialogInputGuard = false;
+  bool dbReloading = false;
   ImageObject logo;
   TextBox description;
 

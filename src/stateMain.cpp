@@ -190,6 +190,19 @@ void MainMenu::update() {
   // MutexLock(SWITCHING_STATE);
   // MutexLock(ACCESSING_OBJECTS);
 
+  // Time-sliced database reload on the update thread so the render loop
+  // (and 3DS on-screen console) keeps refreshing every frame.
+  if (dbReloading) {
+    if (buildFileMapStep(25.0)) {
+      listAllMaps();
+      decideNamesForSets();
+      clearFileMap();
+      dbReloading = false;
+      Global.doingTimeConsumingOp = false;
+    }
+    return;
+  }
+
   if (animation == 0) {
     animationDone = true;
   } else if (animation == 1) {
@@ -414,11 +427,8 @@ void MainMenu::update() {
     if (confirmPopup.ans == 2) {
       Global.doingTimeConsumingOp = true;
       clearFileMap();
-      buildFileMap(Global.BeatmapLocation);
-      listAllMaps();
-      decideNamesForSets();
-      clearFileMap();
-      Global.doingTimeConsumingOp = false;
+      buildFileMapBegin(Global.BeatmapLocation);
+      dbReloading = true;
     }
   }
 

@@ -519,15 +519,26 @@ void addFileToMap(const std::string &path) {
   mapsInCurrentBatch++;
 }
 
-void buildFileMap(const std::string &rootPath) {
+// Persistent scan state so Step can yield back to the render loop each tick.
+namespace {
+struct ScanState {
+  std::stack<DirState> stack;
+  bool active = false;
+  int entriesThisStep = 0;
+};
+ScanState g_scan;
+}
+
+void buildFileMapBegin(const std::string &rootPath) {
   std::string root = rootPath;
   normalizePath(root);
   if (!root.empty() && root.back() == '/')
     root.pop_back();
 
-  std::cout << "\e[1;35m[DATABASE] \e[38;5;236mStarting search at " << root
-            << std::endl;
   numBeatmapsFound = 0;
+  mapsInCurrentBatch = 0;
+  g_scan = ScanState{};
+  g_scan.active = true;
 
   auto readEntries =
       [](const std::string &dirPath) -> std::vector<std::string> {
@@ -535,7 +546,6 @@ void buildFileMap(const std::string &rootPath) {
     DIR *dir = opendir(dirPath.c_str());
     if (!dir)
       return result;
-
     struct dirent *de;
     while ((de = readdir(dir)) != nullptr) {
       if (de->d_name[0] != '.')
@@ -545,45 +555,64 @@ void buildFileMap(const std::string &rootPath) {
     return result;
   };
 
-  std::stack<DirState> stack;
-  stack.push({root, readEntries(root), 0});
+  g_scan.stack.push({root, readEntries(root), 0});
+}
 
-  while (!stack.empty()) {
-    DirState &state = stack.top();
+bool buildFileMapStep(double budgetMs) {
+  if (!g_scan.active)
+    return true;
+  double start = getGlobalTimer();
+  while (!g_scan.stack.empty()) {
+    DirState &state = g_scan.stack.top();
+    if (state.index >= state.entries.size()) {
+      g_scan.stack.pop();
+      continue;
+    }
+    std::string entryName = std::move(state.entries[state.index]);
+    state.index++;
 
-    if (state.index < state.entries.size()) {
-      std::string entryName = std::move(state.entries[state.index]);
-      state.index++;
+    std::string fullPath = state.path + "/" + entryName;
+    normalizePath(fullPath);
 
-      std::string fullPath = state.path + "/" + entryName;
-      normalizePath(fullPath);
-
-      struct stat st;
-      if (stat(fullPath.c_str(), &st) == 0) {
-        if (S_ISDIR(st.st_mode)) {
-          DirState newState;
-          newState.path = fullPath;
-          newState.entries = readEntries(fullPath);
-          newState.index = 0;
-          stack.push(std::move(newState));
-          continue;
-        } else if (S_ISREG(st.st_mode) &&
-                   IsFileExtension(entryName.c_str(), ".osu")) {
-          numBeatmapsFound = numBeatmapsFound + 1;
-          addFileToMap(fullPath);
-
-          if (mapsInCurrentBatch >= BATCH_MAP_LIMIT ||
-              namesOfSets.size() >= BATCH_SET_LIMIT) {
-            flushBatch();
-          }
+    struct stat st;
+    if (stat(fullPath.c_str(), &st) == 0) {
+      if (S_ISDIR(st.st_mode)) {
+        DIR *dir = opendir(fullPath.c_str());
+        std::vector<std::string> entries;
+        if (dir) {
+          struct dirent *de;
+          while ((de = readdir(dir)) != nullptr)
+            if (de->d_name[0] != '.')
+              entries.emplace_back(de->d_name);
+          closedir(dir);
+        }
+        g_scan.stack.push({fullPath, std::move(entries), 0});
+        continue;
+      } else if (S_ISREG(st.st_mode) &&
+                 IsFileExtension(entryName.c_str(), ".osu")) {
+        numBeatmapsFound = numBeatmapsFound + 1;
+        addFileToMap(fullPath);
+        if (mapsInCurrentBatch >= BATCH_MAP_LIMIT ||
+            namesOfSets.size() >= BATCH_SET_LIMIT) {
+          flushBatch();
         }
       }
-    } else {
-      stack.pop();
+    }
+    g_scan.entriesThisStep++;
+    if (g_scan.entriesThisStep >= 16 &&
+        getGlobalTimer() - start >= budgetMs) {
+      g_scan.entriesThisStep = 0;
+      return false; // yield so the render loop can draw the console
     }
   }
-
   flushBatch();
+  g_scan.active = false;
+  return true;
+}
+
+void buildFileMap(const std::string &rootPath) {
+  buildFileMapBegin(rootPath);
+  while (!buildFileMapStep(1000.0)) {}
 }
 
 void writeBeatmapFile(int setid,
