@@ -13,7 +13,7 @@ Spinner::Spinner(HitObjectData data){
 
 //initilizes a circle
 void Spinner::init(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     minSpinsPerSecond = gm->spinsPerSecond;
     float duration_s = std::max(0.0f, (data.endTime - data.time) / 1000.0f);
     float spinsRequired = std::floor((duration_s * minSpinsPerSecond + 0.5f) * 2.0f) / 2.0f;
@@ -41,7 +41,7 @@ void Spinner::reportDelta(float delta) {
 
 //the main code that runs for every circle on screen, the collision and point manager is in the GamerManager
 void Spinner::update(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     float now = gm->currentTime*1000.0f;
 
     if(data.touch and now > data.time and now <= data.endTime){
@@ -118,7 +118,7 @@ void Spinner::update(){
 
 //renders the Spinner
 void Spinner::render(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     float clampedFade = (gm->currentTime*1000.0f - data.time  + gm->gameFile.preempt) / gm->gameFile.fade_in;
     clampedFade = clip(clampedFade, 0.0f, 1.0f);
     Color spinnerColor = WHITE;
@@ -151,7 +151,7 @@ void Spinner::render(){
 
 //renders the "dead" Circle
 void Spinner::dead_render(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     float clampedFade = (gm->gameFile.fade_in/1.5f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/1.5f);
     if(data.point == 0)
         DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f * Global.skinScale.hit0 , Fade(WHITE,clampedFade));
@@ -165,7 +165,7 @@ void Spinner::dead_render(){
 
 //just gives more time to render the "dead" Circle
 void Spinner::dead_update(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     //TODO: gives 400ms for the animation to play, MAKE IT DEPENDANT TO APPROACH RATE
     if (data.time+gm->gameFile.fade_in/1.5f < gm->currentTime*1000.0f){
         //gm->destroyDeadHitObject(data.index);

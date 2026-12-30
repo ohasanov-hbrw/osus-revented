@@ -473,7 +473,7 @@ void PlayMenu::update() {
     MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
     MutexLock(RENDER_BLOCK, UPDATETHREAD_ID);
     MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
-    Global.gameManager->lastPath = cachedSkinBeatmapDir;
+    Global.osuGameManager->lastPath = cachedSkinBeatmapDir;
     Global.CurrentState->unload();
     Global.CurrentState.reset(new SkinScaleMenu(true));
     Global.CurrentState->init();
@@ -657,7 +657,7 @@ void PlayMenu::update() {
         Global.scoreSetId = currentBeatmaps[selection].setid;
         Global.scoreBeatmapId = currentBeatmaps[selection].id;
         Global.CurrentState->unload();
-        Global.CurrentState.reset(new Game());
+        Global.CurrentState.reset(new OsuGame());
         Global.CurrentState->init();
         MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
         MutexUnlock(SWITCHING_STATE, UPDATETHREAD_ID);

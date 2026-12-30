@@ -2,7 +2,7 @@
 #include "parser.hpp"
 #include <raylib.h>
 #include "linkedListImpl.hpp"
-#include "time_util.hpp"
+#include "followpoint.hpp"
 #include <deque>
 
 struct dbool
@@ -32,10 +32,10 @@ enum OSU_POINTS_ENUM {
 	OSU_0 = 0
 };
 
-class GameManager{
+class OsuGameManager{
 	public:
-		static GameManager* getInstance();
-		GameManager();
+		static OsuGameManager* getInstance();
+		OsuGameManager();
 		void run();
 		void unloadGame();
 		void loadGame(std::string filename);
@@ -53,7 +53,7 @@ class GameManager{
 		int * sliderPreInit(HitObjectData data);
 		void render();
 
-		float clip(float value, float min, float max);
+		//float clip(float value, float min, float max);
 
 		GameFile gameFile;
 		Parser parser;
@@ -195,7 +195,7 @@ class GameManager{
 		int lastClickComboForPop = 0;
 		float comboPop = 0.0f;
 	private:
-		static GameManager* inst_;
+		static OsuGameManager* inst_;
 		void init();
 		void update();
 		void spawnHitObject(HitObjectData data);

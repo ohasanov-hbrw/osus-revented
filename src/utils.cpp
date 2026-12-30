@@ -70,9 +70,6 @@ void MutexLock(int i, int j) {
       default:
         std::cout << i << std::endl;
     }
-    
-
-    
     return;
   }
   __mutex_threads_locks[i][j] = true;
@@ -90,7 +87,7 @@ void MutexLock(int i, int j) {
     _multithread_mutex_lock(&wholeRenderLock);
     break;
   case MUSIC_BLOCK:
-    //_multithread_mutex_lock(&audioEngineLock);
+    _multithread_mutex_lock(&audioEngineLock);
     break;
   case LOADER_BLOCK:
     _multithread_mutex_lock(&backgroundLoaderLock);
@@ -164,7 +161,7 @@ void MutexUnlock(int i, int j) {
     _multithread_mutex_unlock(&wholeRenderLock);
     break;
   case MUSIC_BLOCK:
-    //_multithread_mutex_unlock(&audioEngineLock);
+    _multithread_mutex_unlock(&audioEngineLock);
     break;
   case LOADER_BLOCK:
     _multithread_mutex_unlock(&backgroundLoaderLock);
@@ -334,8 +331,7 @@ Rectangle GetRaylibOriginR(Rectangle a) {
 
 // Clamp numbers within limits
 float clip(float n, float lower, float upper) {
-  n = (n > lower) * n + !(n > lower) * lower;
-  return (n < upper) * n + !(n < upper) * upper;
+  return std::min(std::max(n, lower), upper);
 }
 
 // Get a zwischenpunkt between two points
@@ -392,7 +388,7 @@ int nthDigit(int v, int n) {
   return "0123456789"[v % 10] - '0'; // hehe.
 }
 
-static Texture2D *resolveDigitTexture(Texture2D *nums, GameManager *gm, int digit) {
+Texture2D *resolveDigitTexture(Texture2D *nums, OsuGameManager *gm, int digit) {
   if (nums != nullptr && nums[digit].id != 0)
     return &nums[digit];
   if (gm->numbers[digit].id != 0)
@@ -406,7 +402,7 @@ static Texture2D *resolveDigitTexture(Texture2D *nums, GameManager *gm, int digi
 
 // osu!'s overlap is in SD skin pixels: positive overlap pulls digits closer,
 // negative adds a gap. Step between digit centres is (digitWidth - overlap) * s.
-static float digitStep(Texture2D *nums, GameManager *gm, float s, float overlap,
+float digitStep(Texture2D *nums, OsuGameManager *gm, float s, float overlap,
                        int digit) {
   Texture2D *tex = resolveDigitTexture(nums, gm, digit);
   float width = (tex != nullptr && tex->width > 0) ? (float)tex->width : 500.0f; // punish the user if skin bad.
@@ -416,15 +412,18 @@ static float digitStep(Texture2D *nums, GameManager *gm, float s, float overlap,
 // Draw a number with the font of the osu skin
 void DrawCNumbersCenter(int n, float x, float y, float s, Color color,
                         Texture2D *nums, float overlap) {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   if (gm == nullptr)
     return;
   if (nums == nullptr)
     nums = gm->numbers;
+  if(nums == nullptr)
+    return;
   int digits = 1;
   if (n <= 0) {
     n = 0;
-  } else {
+  }
+  else {
     digits = (int)std::log10((double)n) + 1;
   }
   float step = digitStep(nums, gm, s, overlap, 8);
@@ -557,15 +556,18 @@ void DrawTextLeft(const char *text, float x, float y, float s, Color color) {
 // Draw a number from the left using the osu skin assets
 void DrawCNumbersLeft(int n, float x, float y, float s, Color color,
                       Texture2D *nums, float overlap) {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   if (gm == nullptr)
     return;
   if (nums == nullptr)
     nums = gm->numbers;
+  if (nums == nullptr)
+    return;
   int digits = 1;
   if (n <= 0) {
     n = 0;
-  } else {
+  }
+  else {
     digits = (int)std::log10((double)n) + 1;
   }
   float step = digitStep(nums, gm, s, overlap, 8);
@@ -579,7 +581,7 @@ void DrawCNumbersLeft(int n, float x, float y, float s, Color color,
 
 void DrawCNumbersRight(int n, float x, float y, float s, Color color,
                        Texture2D *nums, float overlap) {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   if (gm == nullptr)
     return;
   if (nums == nullptr)
@@ -601,86 +603,18 @@ void DrawCNumbersRight(int n, float x, float y, float s, Color color,
 
 // Just return the number, was a test ground for animation effects
 float easeInOutCubic(float x) {
-  // ease function
-  // return x < 0.5f ? 4.0f * x * x * x : 1.0f - std::pow(-2.0f * x + 2.0f, 3)
-  // / 2.0f;
-  /*x = x / 2;
-  x += 0.25;
-  return ((x * x * (3.0f - 2.0f * x)) - 0.25) * 2.0f;*/
-  // return 1.0f - ((1.0f - x) * (1.0f - x));
   return x;
-  // return std::sin((x * M_PI) / 2.0);
 }
 
 // Basic ease function
 float easeOutQuad(float x) {
-  // ease function
-  // return x < 0.5f ? 4.0f * x * x * x : 1.0f - std::pow(-2.0f * x + 2.0f, 3)
-  // / 2.0f;
-  /*x = x / 2;
-  x += 0.25;
-  return ((x * x * (3.0f - 2.0f * x)) - 0.25) * 2.0f;*/
   return 1.0f - ((1.0f - x) * (1.0f - x));
-  // return x;
-  // return std::sin((x * M_PI) / 2.0);
 }
 
 // double / float comparison
 bool AreSame(double a, double b) {
   // float errors
   return std::fabs(a - b) < 0.0001f;
-}
-
-// Try to parse the name of the osu beatmap folder
-std::vector<std::string> ParseNameFolder(std::string folder) {
-  // parse the normal osu folder names, they give a lot of info WIP
-  std::vector<std::string> output;
-  if (folder[folder.size() - 1] == '/') {
-    folder.pop_back();
-  }
-  int end = folder.size() - 1;
-  int begin = folder.size() - 1;
-  while (begin >= 0 and folder[begin] != '-')
-    begin--;
-  begin = std::max(0, begin);
-  if (folder[begin] == '-') {
-    output.push_back("");
-    for (int i = begin + 2; i <= end; i++)
-      output[output.size() - 1].push_back(folder[i]);
-    end = std::max(0, begin - 2);
-    begin = std::max(0, begin - 2);
-    while (begin >= 0 and !isdigit(folder[begin]))
-      begin--;
-    begin = std::max(0, begin);
-    if (isdigit(folder[begin])) {
-      output.push_back("");
-      for (int i = begin + 2; i <= end; i++)
-        output[output.size() - 1].push_back(folder[i]);
-      end = std::max(0, begin);
-      begin = std::max(0, begin);
-      begin = 0;
-      if (isdigit(folder[begin])) {
-        output.push_back("");
-        for (int i = begin; i <= end; i++)
-          output[output.size() - 1].push_back(folder[i]);
-        end = std::max(0, begin - 2);
-        begin = std::max(0, begin - 2);
-      }
-    } else if (begin == 0) {
-      output.push_back("");
-      for (int i = begin; i <= end; i++)
-        output[output.size() - 1].push_back(folder[i]);
-      end = std::max(0, begin);
-      begin = std::max(0, begin);
-    }
-  } else {
-    output.push_back(folder);
-  }
-
-  if (output.size() == 0) {
-    output.push_back(folder);
-  }
-  return output;
 }
 
 // Try to get some metadata id from the beatmap file
@@ -695,6 +629,7 @@ std::vector<std::string> ParseNameFile(std::string file) {
   output.push_back(geym.configMetadata["Version"]);
   output.push_back(geym.configMetadata["BeatmapSetID"]);
   output.push_back(geym.configMetadata["BeatmapID"]);
+  output.push_back(geym.configMetadata["Mode"]); // 0 = osu!, 1 = osu!taiko, 2 = osu!catch, 3 = osu!mania
   return output;
 }
 
@@ -750,8 +685,7 @@ bool IsTextureReady(Texture2D *texture) {
   return ((texture->id > 0) &&
           (texture->width > 0) &&
           (texture->height > 0) &&
-          (texture->format > 0) &&
-          (texture->mipmaps > 0));
+          (texture->format > 0)); // checking mipmaps is also cringe
 }
 
 // Check if an offscreen buffer is ready to be used
@@ -877,16 +811,13 @@ std::vector<std::string> getAudioFilenames(int timingSet, int timingSampleIndex,
   return out;
 }
 
+// draw a lot of triangles in the background that wrap around and move randomly.
 void DrawCoolBackground(Vector2 **tris, Color *colors, Vector2 *velocity,
                         int number, double delta) {
   if (delta > 17)
     delta = 17;
   if (delta < 0)
     delta = 0.001;
-  // case RL_BLEND_MULTIPLIED: glBlendFunc(GL_DST_COLOR,
-  // GL_ONE_MINUS_SRC_ALPHA); glBlendEquation(GL_FUNC_ADD); break;
-  // BeginBlendMode(BLEND_MULTIPLIED);
-
   rlSetBlendFactorsSeparate(RL_DST_COLOR, RL_ONE_MINUS_SRC_ALPHA, RL_DST_COLOR,
                             RL_ONE_MINUS_SRC_ALPHA, RL_BLEND_ADD_COLORS,
                             RL_BLEND_ADD_COLORS);
@@ -1075,3 +1006,28 @@ void DrawTextStyled(Font *font, const char *text, Vector2 position,
 
 
 
+
+
+std::string f2(float v) {
+  char b[32];
+  std::snprintf(b, sizeof(b), "%.2f", v);
+  std::string s(b);
+  while (s.size() > 3 && s.find('.') != std::string::npos && s.back() == '0')
+    s.pop_back();
+  if (!s.empty() && s.back() == '.')
+    s.pop_back();
+  if (s.size() > 4) s = s.substr(0, 4); // keep display compact
+  return s;
+}
+
+std::string f3(float v) {
+  char b[32];
+  std::snprintf(b, sizeof(b), "%.3f", v);
+  return std::string(b);
+}
+
+std::string in32(int v) {
+  char b[32];
+  std::snprintf(b, sizeof(b), "%d", v);
+  return std::string(b);
+}

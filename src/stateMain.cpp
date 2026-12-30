@@ -494,9 +494,6 @@ void MainMenu::update() {
   // test.update();
 
   if (false && wip.action) {
-    // Global.CurrentState->unload();
-    // Global.CurrentState.reset(new WIPMenu());
-    // Global.CurrentState->init();
     MutexLock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
     std::string temp = Global.Path;
     Global.Path = Global.DatabaseLocation;

@@ -14,7 +14,7 @@
 
 // osu! stable runs the slider ball at max(sliderVelocity / 150 * 60, 60) fps
 // relative to the slider's start time.
-static int sliderBallFrameIndex(GameManager *gm, double elapsedMs,
+static int sliderBallFrameIndex(OsuGameManager *gm, double elapsedMs,
                                 double velocityPxPerMs) {
   if (gm->sliderbFrameCount <= 0 || gm->sliderbFrames[0].id == 0)
     return 0;
@@ -23,7 +23,7 @@ static int sliderBallFrameIndex(GameManager *gm, double elapsedMs,
                gm->sliderbFrameCount);
 }
 
-static Texture2D *sliderBallFrame(GameManager *gm, int frameIndex) {
+static Texture2D *sliderBallFrame(OsuGameManager *gm, int frameIndex) {
   if (gm->sliderbFrameCount <= 0 || gm->sliderbFrames[0].id == 0)
     return &gm->sliderb;
   return &gm->sliderbFrames[std::clamp(frameIndex, 0, gm->sliderbFrameCount - 1)];
@@ -35,7 +35,7 @@ static Color sliderBallTint(Color fadedComboColour, float alpha) {
 
 // Use frame 0's canvas width for all frames so animations with mixed padding
 // (e.g. sliderb0.png + sliderb00.png) don't jump in size between frames.
-static float sliderBallScale(GameManager *gm) {
+static float sliderBallScale(OsuGameManager *gm) {
   int width = gm->sliderbFrameCount > 0 ? gm->sliderbFrames[0].width
                                         : gm->sliderb.width;
   return (gm->circlesize / std::max(1, width)) * 1.3f *
@@ -214,7 +214,7 @@ std::pair<Vector2, int> getPerfectCircle(Vector2 &p1, Vector2 &p2,
 // Initilizes a Slider, all the curve stuff and the texture creation happens
 // here
 void Slider::init() {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
 
   // Get time needed for a slider init
   double startTime = getTimer();
@@ -745,7 +745,7 @@ void Slider::init() {
 }
 
 void Slider::update() {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
 
   position = ((double)gm->currentTime * (double)(1000) - (double)data.time) /
              ((double)data.timing.beatLength) * (double)gm->sliderSpeed *
@@ -1140,7 +1140,7 @@ void Slider::renderMeshBody(float alpha, bool recompute) {
   if (renderPoints.size() < 2 || alpha <= 0.0f)
     return;
 
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   double now = gm->currentTime * 1000.0;
   double preempt = std::max(1.0, static_cast<double>(gm->gameFile.preempt));
   int spans = std::max(1, static_cast<int>(data.slides));
@@ -1195,7 +1195,7 @@ void Slider::render() {
   if (!legacyRender) {
     Global.sliderTexSize = 1.0;
   }
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   // bool changeTex = false;
 
   if (!Global.meshSliders and data.textureReady == true and
@@ -2265,7 +2265,7 @@ void Slider::dead_render() {
     Global.sliderTexSize = 1.0;
   }
 
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   float clampedFade =
       (gm->gameFile.fade_in / 1.0f + data.time - gm->currentTime * 1000.0f) /
       (gm->gameFile.fade_in / 1.0f);
@@ -2497,7 +2497,7 @@ void Slider::unloadTextures() {
 }
 
 void Slider::dead_update() {
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   float dt = (float)Global.FrameTime / 1000.0f;
   if (dt < 0.0f)
     dt = 0.0f;

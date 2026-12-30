@@ -28,11 +28,11 @@
 
 
 
-Game::Game() {
+OsuGame::OsuGame() {
   // volume = TestSlider({510, 460}, {240, 20}, BLACK, PURPLE, WHITE, WHITE); // old
 }
 
-void Game::init() {
+void OsuGame::init() {
   // MutexLock(SWITCHING_STATE);
   Global.NeedForBackgroundClear = true;
   Global.useAuto = false;
@@ -56,12 +56,12 @@ void Game::init() {
   MutexUnlock(RENDER_BLOCK, UPDATETHREAD_ID);
   //parseSettings(); YOOOOO
   Global.doingTimeConsumingOp = true;
-  Global.gameManager->loadGame(Global.selectedPath);
+  Global.osuGameManager->loadGame(Global.selectedPath);
   // MutexLock(ACCESSING_OBJECTS);
   // MutexUnlock(ACCESSING_OBJECTS);
   // MutexLock(SWITCHING_STATE);
   // MutexLock(SWITCHING_STATE);
-  Global.gameManager->timingSettingsForHitObject.clear();
+  Global.osuGameManager->timingSettingsForHitObject.clear();
   // Global.mutex.lock();
   // LightLock_Lock(&Global.lightlock);
   Global.startTime = -5000.0f;
@@ -98,7 +98,7 @@ void Game::init() {
   MutexLock(SWITCHING_STATE, UPDATETHREAD_ID);
   // MutexLock(SWITCHING_STATE);
 }
-void Game::update() {
+void OsuGame::update() {
 
   if (IsKeyDown(Global.AUDIO_SETUP_KEY)) {
     masterVolume.renderObject = true;
@@ -153,7 +153,7 @@ void Game::update() {
          musicVolume.positions[0].y - musicVolume.radius,
          musicVolume.radius * 2, musicVolume.radius * 2});
     }
-    Global.gameManager->run();
+    Global.osuGameManager->run();
     MutexUnlock(ACCESSING_OBJECTS, UPDATETHREAD_ID);
   } else {
     if (initializationStage == STATE_UNINITIALIZED or
@@ -168,19 +168,19 @@ void Game::update() {
     }
   }
 }
-void Game::render() {
+void OsuGame::render() {
 
   if (initializationStage == STATE_INITIALIZED) {
     // Global.enableMouse = false;
     MutexLock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
-    Global.gameManager->render();
+    Global.osuGameManager->render();
     // Global.mutex.lock();
-    if (IsMusicStreamPlaying(&Global.gameManager->backgroundMusic)) {
+    if (IsMusicStreamPlaying(&Global.osuGameManager->backgroundMusic)) {
       if(Global.settings.showTimePlayed)
       DrawTextEx(
           &Global.DefaultFont,
           TextFormat("Playing: %.3f/%.3f", (Global.currentOsuTime / 1000.0),
-                     GetMusicTimeLength(&Global.gameManager->backgroundMusic)),
+                     GetMusicTimeLength(&Global.osuGameManager->backgroundMusic)),
           {static_cast<float>((int)Scale(5)),
            static_cast<float>((int)Scale(25))},
           Scale(20.05), Scale(2), WHITE);
@@ -195,9 +195,9 @@ void Game::render() {
           &Global.DefaultFont,
           Global.startTime < 0 ? TextFormat("Starting in: %.3f",
                      -Global.startTime / 1000.0) : TextFormat("Paused: %.3f/%.3f",
-                     GetMusicTimePlayed(&Global.gameManager->backgroundMusic) *
+                     GetMusicTimePlayed(&Global.osuGameManager->backgroundMusic) *
                          1000000.0f,
-                     GetMusicTimeLength(&Global.gameManager->backgroundMusic)),
+                     GetMusicTimeLength(&Global.osuGameManager->backgroundMusic)),
           {static_cast<float>((int)Scale(5)),
            static_cast<float>((int)Scale(25))},
           Scale(20.05), Scale(2), WHITE);
@@ -209,13 +209,13 @@ void Game::render() {
                     static_cast<float>((int)Scale(40))},
                    Scale(20.05), Scale(2), WHITE);
     }
-    if (GetMusicTimeLength(&Global.gameManager->backgroundMusic) != 0) {
+    if (GetMusicTimeLength(&Global.osuGameManager->backgroundMusic) != 0) {
       DrawLineEx(
           {0, GetScreenHeight() - Scale(2)},
           {static_cast<float>(
                GetScreenWidth() *
                ((Global.currentOsuTime / 1000.0) /
-                GetMusicTimeLength(&Global.gameManager->backgroundMusic))),
+                GetMusicTimeLength(&Global.osuGameManager->backgroundMusic))),
            GetScreenHeight() - Scale(2)},
           Scale(3), Fade(WHITE, 0.8));
     }
@@ -225,7 +225,7 @@ void Game::render() {
   } else if (initializationStage == STATE_COUNTDOWN) {
     std::string message;
     if (getTimer() - initStartTime < 2000.0f)
-      message = "Loaded Game!";
+      message = "Loaded OsuGame!";
     else if (getTimer() - initStartTime < 2500.0f)
       message = "3...";
     else if (getTimer() - initStartTime < 3000.0f)
@@ -250,7 +250,7 @@ void Game::render() {
   } else if (initializationStage == STATE_LOADING_GAME) {
     // Global.mutex.lock();
     std::string message;
-    message = "Loading Game...";
+    message = "Loading OsuGame...";
 
     if (Global.loadingState == LOADINGSTATE_PRECALC_HITOBJECT) {
       // std::cout << "Precalculating HitObjects" << std::endl;
@@ -285,18 +285,18 @@ void Game::render() {
     hitsoundVolume.render();
   }
 }
-void Game::unload() {
+void OsuGame::unload() {
   // MutexLock(SWITCHING_STATE);
   // MutexLock(ACCESSING_OBJECTS);
   Global.doingTimeConsumingOp = true;
   initializationStage = STATE_UNINITIALIZED;
-  Global.gameManager->unloadGame();
+  Global.osuGameManager->unloadGame();
   Global.doingTimeConsumingOp = false;
   Global.NeedForBackgroundClear = true;
   // MutexUnlock(ACCESSING_OBJECTS);
   // MutexUnlock(SWITCHING_STATE);
 }
-void Game::textureOps() {
+void OsuGame::textureOps() {
   if(initializationStage == STATE_UNINITIALIZED)
     Global.skipRendering = true;
 
@@ -306,13 +306,13 @@ void Game::textureOps() {
 
   if (Global.sliderTexNeedDeleting) {
     MutexLock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
-    Global.gameManager->unloadSliderTextures();
+    Global.osuGameManager->unloadSliderTextures();
     MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
   }
 
   if (Global.GameTextures == TEXTUREOPS_START_LOADING || Global.GameTextures == TEXTUREOPS_LOADING_IN_PROGRESS) {
     MutexLock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
-    Global.gameManager->loadGameTextures();
+    Global.osuGameManager->loadGameTextures();
     if(Global.meshSliders)
       MeshSliderInit();
     MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);
@@ -327,7 +327,7 @@ void Game::textureOps() {
     std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
               << "got lock for object access for game texture unload"
               << std::endl;
-    Global.gameManager->unloadGameTextures();
+    Global.osuGameManager->unloadGameTextures();
     if(Global.meshSliders) 
       MeshSliderFreeResources();
     MutexUnlock(ACCESSING_OBJECTS, RENDERTHREAD_ID);

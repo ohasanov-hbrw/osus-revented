@@ -128,7 +128,7 @@ struct Globals {
     // State engine
     std::shared_ptr<State> CurrentState;
     // osu! game manager instance
-    GameManager *gameManager = GameManager::getInstance();
+    OsuGameManager *osuGameManager = OsuGameManager::getInstance();
     // Targetscreen options
     GPU_RENDER_TARGET * window;
     GPU_RENDER_TARGET * gpu_currentRenderTarget;

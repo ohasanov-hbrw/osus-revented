@@ -113,24 +113,24 @@ ResultsMenu::ResultsMenu() {
 void ResultsMenu::init() {
   // std::cout << "loading the scores" << std::endl;;
   // std::cout << "Maximum Combo: " +
-  // std::to_string(Global.gameManager->maxCombo) << std::endl;
+  // std::to_string(Global.osuGameManager->maxCombo) << std::endl;
   maxCombo.text =
-      "Maximum Combo: " + std::to_string(Global.gameManager->maxCombo);
+      "Maximum Combo: " + std::to_string(Global.osuGameManager->maxCombo);
   maxCombo.init();
-  hit300.text = "300s hit: " + std::to_string(Global.gameManager->hit300s);
+  hit300.text = "300s hit: " + std::to_string(Global.osuGameManager->hit300s);
   hit300.init();
-  hit100.text = "100s hit: " + std::to_string(Global.gameManager->hit100s);
+  hit100.text = "100s hit: " + std::to_string(Global.osuGameManager->hit100s);
   hit100.init();
-  hit50.text = "50s hit: " + std::to_string(Global.gameManager->hit50s);
+  hit50.text = "50s hit: " + std::to_string(Global.osuGameManager->hit50s);
   hit50.init();
-  hit0.text = "0s hit: " + std::to_string(Global.gameManager->hit0s);
+  hit0.text = "0s hit: " + std::to_string(Global.osuGameManager->hit0s);
   hit0.init();
   float accuracyFloat =
-      ((300.0f * Global.gameManager->hit300s +
-        10.0f * Global.gameManager->hit100s +
-        50.0f * Global.gameManager->hit50s) /
-       (300.0f * (Global.gameManager->hit300s + Global.gameManager->hit100s +
-                  Global.gameManager->hit50s + Global.gameManager->hit0s))) *
+      ((300.0f * Global.osuGameManager->hit300s +
+        10.0f * Global.osuGameManager->hit100s +
+        50.0f * Global.osuGameManager->hit50s) /
+       (300.0f * (Global.osuGameManager->hit300s + Global.osuGameManager->hit100s +
+                  Global.osuGameManager->hit50s + Global.osuGameManager->hit0s))) *
       100.0f;
   // accuracy = std::ceil(accuracy * 100.0) / 100.0;
   char buffer[16];
@@ -142,12 +142,13 @@ void ResultsMenu::init() {
 
   accuracies.clear();
   accuracies.shrink_to_fit();
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   std::vector<float> local;
+  local.reserve(gm->objectPoints.size() + 1);
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
             << "gm->objectPoints.size(): " << gm->objectPoints.size() << "\n";
   for (size_t i = 0; i < gm->objectPoints.size(); i++) {
-    int start = std::max(0, (int)i - 10 + 1);
+    int start = std::max(0, (int)i - std::max((int)(std::floor(gm->objectPoints.size() / 50)), 15) + 1);
     int sum300 = 0, sum100 = 0, sum50 = 0, sum0 = 0;
     for (int j = start; j <= i; ++j) {
       if (gm->objectPoints[j] == OSU_300)
@@ -169,51 +170,47 @@ void ResultsMenu::init() {
     local.push_back((weighted / maxPossible) * 100.0f);
   }
 
-  const int maxPoints = 240;
-  if (local.size() > maxPoints) {
+  const int maxPoints = 120;
+  if ((int)local.size() > maxPoints) {
+    accuracies.reserve(maxPoints+2);
+    float bucketSize = (float)(local.size() - 2) / (maxPoints - 2);
 
-    accuracies.reserve(maxPoints);
-
-    // Bucket size
-    int bucketSize = (local.size() - 2) / (maxPoints - 2);
-    if (bucketSize < 1)
-      bucketSize = 1;
-
-    // Always include first and last point
     accuracies.push_back(local[0]);
+    int prevX = 0;
 
-    for (int i = 1; i < maxPoints - 1; i++) {
-      int start = (i - 1) * bucketSize + 1;
-      int end = i * bucketSize;
-      if (end > local.size() - 2)
-        end = local.size() - 2;
+    for (int i = 0; i < maxPoints - 2; i++) {
+      int start = (int)std::floor(i * bucketSize) + 1;
+      int end = std::min((int)std::floor((i + 1) * bucketSize) + 1, (int)local.size() - 1);
 
-      // Find the point in this bucket that forms the largest triangle with the
-      // previous point and the next bucket's average
-      float avgX = (start + end) / 2.0f;
-      float avgY = 0.0f;
-      for (int j = start; j <= end; j++) {
+      // Next bucket average
+      int nextStart = (int)std::floor((i + 1) * bucketSize) + 1;
+      int nextEnd = std::min((int)std::floor((i + 2) * bucketSize) + 1, (int)local.size());
+      float avgX = 0.0f, avgY = 0.0f;
+      int nextCount = std::max(1, nextEnd - nextStart);
+      for (int j = nextStart; j < nextEnd; j++) {
+        avgX += (float)j;
         avgY += local[j];
       }
-      avgY /= (end - start + 1);
+      avgX /= nextCount;
+      avgY /= nextCount;
 
-      // Find point with largest area
+      float prevY = accuracies.back();
       float maxArea = -1.0f;
       int selected = start;
-      for (int j = start; j <= end; j++) {
-        // Area of triangle (prev, current, next_bucket_avg)
-        float area = std::abs((accuracies.back() - avgY) * (j - avgX) -
-                              (accuracies.back() - local[j]) * (start - avgX)) /
-                     2.0f;
+      for (int j = start; j < end; j++) {
+        float area = std::abs((prevX - avgX) * (local[j] - prevY) -
+                              (prevX - j) * (avgY - prevY)) * 0.5f;
         if (area > maxArea) {
           maxArea = area;
           selected = j;
         }
       }
       accuracies.push_back(local[selected]);
+      prevX = selected;
     }
     accuracies.push_back(local.back());
-  } else {
+  }
+  else {
     accuracies.reserve(local.size());
     for (int i = 0; i < local.size(); i++) {
       accuracies.push_back(local[i]);
@@ -227,10 +224,10 @@ void ResultsMenu::init() {
   Global.useAuto = false;
   Global.LastFrameTime = getTimer();
 
-  int hit300 = Global.gameManager->hit300s;
-  int hit100 = Global.gameManager->hit100s;
-  int hit50 = Global.gameManager->hit50s;
-  int hit0 = Global.gameManager->hit0s;
+  int hit300 = Global.osuGameManager->hit300s;
+  int hit100 = Global.osuGameManager->hit100s;
+  int hit50 = Global.osuGameManager->hit50s;
+  int hit0 = Global.osuGameManager->hit0s;
 
   int totalHits = hit300 + hit100 + hit50 + hit0;
 
@@ -259,7 +256,7 @@ void ResultsMenu::init() {
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m"
             << "Saving Score for " << Global.scoreSetId << "\n";
   saveScore(Global.scoreSetId, Global.scoreBeatmapId, Global.scoreScore,
-            Global.gameManager->maxCombo, hit300, hit100, hit50, hit0,
+            Global.osuGameManager->maxCombo, hit300, hit100, hit50, hit0,
             accuracyFloat, static_cast<int>(rank));
 
   textureOpsState.store(TEX_LOAD);
@@ -303,7 +300,7 @@ void ResultsMenu::update() {
 }
 void ResultsMenu::unload() {
   initializationStage = STATE_UNINITIALIZED;
-  GameManager *gm = GameManager::getInstance();
+  OsuGameManager *gm = OsuGameManager::getInstance();
   gm->objectPoints.clear();
   gm->objectPoints.shrink_to_fit();
   accuracies.clear();

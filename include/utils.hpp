@@ -4,12 +4,17 @@
 #include <vector>
 #include "platformspesifics.hpp"
 #include <math.h>
+//#include "gamemanager.hpp"
 
 #define RAYMATH_IMPLEMENTATION
 //#define M_PI 3.14159265358979323846f
 //extern "C" {
     #include "raymath.h"
 //}
+
+
+
+
 
 // On 3DS Global.Scale is 0.5, so a logical font size must be a multiple of 20
 // to produce a crisp 10px-multiple glyph size. PC keeps the original sizes.
@@ -47,52 +52,64 @@ void InitilizeLocks();
 void MutexLock(int i, int j);
 void MutexUnlock(int i, int j);
 
-//Update the variables needed for the scrolling
+// Update the variables needed for the scrolling
 void updateUpDown();
 
-//Get the scaling needed for the current window size
+// Get the scaling needed for the current window size
 void GetScale();
-//Get the absolute Mouse position
+// Get the absolute Mouse position
 void GetMouse(); //No Tom, you will never be able to catch Jerry :'(
-//Get the states of the main keys
+// Get the states of the main keys
 void GetKeys();
 
-//Scale a number based on the current scaling factor
+// Scale a number based on the current scaling factor
 float Scale(float);
 
-//Scale a Rectangle based on the current scaling factor
+// Scale a Rectangle based on the current scaling factor
 Rectangle ScaleRect(Rectangle);
-//Scale a Vector based on the current scaling factor and also add the origin offset
+// Scale a Vector based on the current scaling factor and also add the origin offset
 Vector2 ScaleCords(Vector2);
 
-//Scale the X position and add the origin offset
+// Scale the X position and add the origin offset
 float ScaleCordX(float);
-//Scale the Y position and add the origin offset
+// Scale the Y position and add the origin offset
 float ScaleCordY(float);
 
-//Get the center point of a rectangle
+// Get the center point of a rectangle
 Vector2 GetCenter(Rectangle);
-//Get the "origin" of a rectangle for raylib drawing functions and return a vector
+// Get the "origin" of a rectangle for raylib drawing functions and return a vector
 Vector2 GetRaylibOrigin(Rectangle);
-//Get the "origin" of a rectangle for raylib drawing functions and return a rectangle
+// Get the "origin" of a rectangle for raylib drawing functions and return a rectangle
 Rectangle GetRaylibOriginR(Rectangle);
 
-//Draw a centered and scaled Texture
-//void DrawTextureCenter(Texture2D*, float, float, float, Color);
-//Draw centered and scaled combo numbers
+// Draw a centered and scaled Texture
+// void DrawTextureCenter(Texture2D*, float, float, float, Color);
+// Draw centered and scaled combo numbers
 void DrawCNumbersCenter(int, float, float, float, Color, Texture2D *nums, float overlap);
-//lmao
+// lmao
 void DrawTextCenter(const char *, float, float, float, Color);
 void DrawTextLeft(const char *, float, float, float, Color);
-//Draw scaled combo numbers from left to right
+// Draw scaled combo numbers from left to right
 void DrawCNumbersLeft(int, float, float, float, Color, Texture2D *nums, float overlap);
 void DrawCNumbersRight(int n, float x, float y, float s, Color color, Texture2D *nums, float overlap);
-//Draw a centered, scaled and rotated Texture
-//void DrawTextureRotate(Texture2D, float, float, float, float, Color);
-//max trigo
+// Draw a centered, scaled and rotated Texture
+// void DrawTextureRotate(Texture2D, float, float, float, float, Color);
+// max trigo
 void DrawTextureOnCircle(Texture2D*, float, float, float, float, float, float, Color);
-//Draw a slider texture (exclusively for a slider object)
+// Draw a slider texture (exclusively for a slider object)
 void DrawTextureSlider(Texture2D*, float, float, Color, float);
+
+// Get a single digit from a number
+int nthDigit(int v, int n);
+
+
+//
+//class OsuGameManager;
+// Get the needed textures for digits in a osu!gamemanager context
+//Texture2D *resolveDigitTexture(Texture2D *nums, OsuGameManager *gm, int digit);
+
+
+
 
 struct TexturedVertex {
   Vector2 position;
@@ -142,7 +159,6 @@ float easeInOutCubic(float);
 float easeOutQuad(float);
 bool AreSame(double, double);
 
-std::vector<std::string> ParseNameFolder(std::string);
 std::vector<std::string> ParseNameFile(std::string);
 
 void initTimer();
@@ -169,3 +185,8 @@ void DrawCoolBackground(Vector2 **tris, Color *colors, Vector2 *velocity, int nu
 
 
 void DrawTextStyled(Font *font, const char *text, Vector2 position, float fontSize, float spacing, Color color);
+
+
+std::string f2(float v);
+std::string f3(float v);
+std::string in32(int v);

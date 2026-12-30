@@ -10,6 +10,7 @@
 #include "time_util.hpp"
 #include <globals.hpp>
 #include <list>
+#include "stateSettingsSubstates.hpp"
 
 class Slider;
 
@@ -285,7 +286,6 @@ private:
 
   void layoutRows();
   void ensurePreviewSlider();
-  void updatePreviewSliderAnim();
 public:
   SkinScaleMenu(bool beatmapSkinMode = false);
   void init() override;
@@ -424,48 +424,14 @@ public:
   int animation;
 };
 
-class WipMenu2 : public State {
-private:
-  struct MenuItem {
-    int location = 0;
-    bool folder = true;
-    int folderID = 0;
-    int itemID = 0;
-  };
-  float lastMouse = 0.0f;
-  int position;
-  int minimumPosition = -240;
-  int maximumPosition = -240;
-  float graphicalPosition = -240;
-  int addStuffAt = -1;
-  int removeStuffAt = -1;
-  int lastStuffAt = -1;
-  bool canAddStuff = false;
-  bool canRemoveStuff = false;
-  std::vector<std::string> folderNames;
-  std::vector<std::string> itemNames;
-  float accel = 0.0f;
-  std::list<MenuItem> locations;
-  // std::mutex scaryMulti;
-
-public:
-  WipMenu2();
-
-  void init() override;
-  void render() override;
-  void update() override;
-  void unload() override;
-  void textureOps() override;
-};
-
-class Game : public State {
+class OsuGame : public State {
 private:
   CircularSliderElement masterVolume;
   CircularSliderElement musicVolume;
   CircularSliderElement hitsoundVolume;
 
 public:
-  Game();
+  OsuGame();
 
   void init() override;
   void render() override;
@@ -474,38 +440,4 @@ public:
   void textureOps() override;
 };
 
-class WIPMenu : public State {
-private:
-public:
-  WIPMenu();
-  Parser parser = Parser();
-  GameFile gameFile; // = parser.parse(filename);
-  std::vector<std::pair<std::string, std::string>> subObjects;
-  Texture2D logo;
-  Texture2D menu;
-  Texture2D back;
-  float angle = 0;
-  float posangle = 0;
-  int adjust = 0;
-  float accel = 0;
-  float lastMouse = 0;
-  float mouseMovement = 0;
-  float absMouseMovement = 0;
-  bool moving = false;
-  int selectedIndex = -1;
-  int selectedAngleIndex = -1;
-  std::vector<std::string> dir;
-  bool applyMouse = false;
-  std::string Path = Global.BeatmapLocation + "/";
-  bool CanGoBack = false;
-  bool renderMetadata = false;
-  bool metadataAvailable = false;
-  float animtime = 0.0f;
-  std::vector<std::string> Metadata;
-  std::vector<std::string> TempMeta;
-  void init() override;
-  void render() override;
-  void update() override;
-  void unload() override;
-  void textureOps() override;
-};
+

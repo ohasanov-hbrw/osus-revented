@@ -10,7 +10,7 @@ FollowPoint::FollowPoint(){
 
 // Updating the state of a single followpoint
 void FollowPoint::update(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     // Initial expansion of the followpoints 
     if(gm->currentTime*1000.0f > startTime and gm->currentTime*1000.0f <= startTime2){
         shouldRender = true;

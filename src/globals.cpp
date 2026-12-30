@@ -1,6 +1,6 @@
 #include <globals.hpp>
 
 void deleteGlobalVariables(){
-    delete Global.gameManager;
+    delete Global.osuGameManager;
     return;
 }

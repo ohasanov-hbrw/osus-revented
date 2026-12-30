@@ -23,31 +23,31 @@
 
 #include "linkedListImpl.hpp"
 
-// For some reason the clamp function didnt work so here is a manual one
-float GameManager::clip(float value, float min, float max) {
-  return std::min(std::max(value, min), max);
-}
+//// For some reason the clamp function didnt work so here is a manual one
+//float OsuGameManager::clip(float value, float min, float max) {
+//  return std::min(std::max(value, min), max);
+//}
 
-GameManager *GameManager::inst_ = NULL;
+OsuGameManager *OsuGameManager::inst_ = NULL;
 
 // If we don't current have an instance, create one, if we do just give it back!
-GameManager *GameManager::getInstance() {
+OsuGameManager *OsuGameManager::getInstance() {
   if (inst_ == NULL)
-    inst_ = new GameManager();
+    inst_ = new OsuGameManager();
   return (inst_);
 }
 
 // Initialize on creation
-GameManager::GameManager() { init(); }
+OsuGameManager::OsuGameManager() { init(); }
 
 // Initilize the game manager?
-void GameManager::init() {
+void OsuGameManager::init() {
   lastClickComboForPop = 0;
   comboPop = 0.0f;
 }
 
-// Osu! Game loop
-void GameManager::update() {
+// Osu! OsuGame loop
+void OsuGameManager::update() {
   // For now the left key on the keyboard plays the map automatically
   // this is pretty useful when you need to quickly test the timings
   // since the bot is always pressing in the correct time window
@@ -627,7 +627,7 @@ void GameManager::update() {
 }
 
 // main rendering loop
-void GameManager::unloadSliderTextures() {
+void OsuGameManager::unloadSliderTextures() {
   /*for(int i = dead_objects.size() - 1; i >= 0; i--){
           ////Global.mutex.lock();
           if(dead_objects[i]->data.type == 2){
@@ -681,7 +681,7 @@ void GameManager::unloadSliderTextures() {
   Global.sliderTexNeedDeleting = false;
 }
 
-void GameManager::render() {
+void OsuGameManager::render() {
   if (Global.GameTextures != TEXTUREOPS_LOADED) {
     return;
   }
@@ -809,7 +809,7 @@ void GameManager::render() {
   // render the points and the combo
 }
 
-void GameManager::run() {
+void OsuGameManager::run() {
   // start playing the music and set the volume, it gets quite loud
   double Time = 0;
   struct timeval tp;
@@ -828,7 +828,7 @@ void GameManager::run() {
       if (Global.CurrentState->initializationStage == STATE_FORCED_EXIT)
         break;
       currentTime = (double)(TimerLast + (getTimer() - TimeLast)) / 1000.0;
-      GameManager::update();
+      OsuGameManager::update();
       SleepInMs(5);
     }
     // std::cout << "waiting done\n";
@@ -930,7 +930,7 @@ void GameManager::run() {
         // std::cout << "\e[1;38;5;236m[INFO] \e[38;5;40m" << "updating with
         // time " << currentTime << "\n";
         currentTime = (double)(TimerLast + (getTimer() - TimeLast)) / 1000.0;
-        GameManager::update();
+        OsuGameManager::update();
         SleepInMs(5);
       }
       // std::cout << "waiting done\n";
@@ -1027,7 +1027,7 @@ void GameManager::run() {
   // currentTime -= 8/1000.0f;
   // currentTime *= 2;
   // std::cout << "update\n";
-  GameManager::update();
+  OsuGameManager::update();
   // std::cout << "update done\n";
   // std::cout << "called update at time " << currentTime << "\n";
   // currentTime += 8/1000.0f;
@@ -1069,7 +1069,7 @@ Vector2 get2BezierPoint(std::vector<Vector2> &points, int numPoints, float t) {
   return answer;
 }
 // load the beatmap
-void GameManager::loadDefaultSkin(std::string) {
+void OsuGameManager::loadDefaultSkin(std::string) {
   currentComboIndex = 0;
   applySkinSettings("resources/default_skin", "", true);
   SkinLoader::unloadGameplaySkinTextures(*this);
@@ -1077,23 +1077,23 @@ void GameManager::loadDefaultSkin(std::string) {
   SkinLoader::filterGameplaySkinTextures(*this);
 }
 
-void GameManager::loadGameSkin(std::string) {
+void OsuGameManager::loadGameSkin(std::string) {
   applySkinSettings(Global.skinPath, "", false);
   SkinLoader::unloadGameplaySkinTextures(*this);
   SkinLoader::loadGameplaySkinTextures(*this, SkinLoader::layers(false, false), false);
   SkinLoader::filterGameplaySkinTextures(*this);
 }
 
-void GameManager::loadBeatmapSkin(std::string) {
+void OsuGameManager::loadBeatmapSkin(std::string) {
   applySkinSettings(Global.skinPath, lastPath, false);
   SkinLoader::unloadGameplaySkinTextures(*this);
   SkinLoader::loadGameplaySkinTextures(*this, SkinLoader::layers(true, false), false);
   SkinLoader::filterGameplaySkinTextures(*this);
 }
 
-void GameManager::loadBeatmapSound(std::string filename) {}
+void OsuGameManager::loadBeatmapSound(std::string filename) {}
 
-void GameManager::loadGame(std::string filename) {
+void OsuGameManager::loadGame(std::string filename) {
   // create a parser and parse the file
   currentBackgroundTexture = "";
   objectPoints.clear();
@@ -1553,10 +1553,10 @@ void GameManager::loadGame(std::string filename) {
     sliderSpeed = std::stof(gameFile.configDifficulty["SliderMultiplier"]);
 
   // Global.GameTextures = TEXTUREOPS_UNLOADING_IN_PROGRESS;
-  /*GameManager::loadDefaultSkin(filename); // LOADING THE DEFAULT SKIN USING A
-  SEPERATE FUNCTION GameManager::loadGameSkin(filename); // LOADING THE GAME
+  /*OsuGameManager::loadDefaultSkin(filename); // LOADING THE DEFAULT SKIN USING A
+  SEPERATE FUNCTION OsuGameManager::loadGameSkin(filename); // LOADING THE GAME
   SKIN USING A SEPERATE FUNCTION if(!IsKeyDown(KEY_S)){
-          GameManager::loadBeatmapSkin(filename); // LOADING THE BEATMAP SKIN
+          OsuGameManager::loadBeatmapSkin(filename); // LOADING THE BEATMAP SKIN
   USING A SEPERATE FUNCTION
   }*/
 
@@ -1848,7 +1848,7 @@ void GameManager::loadGame(std::string filename) {
   stop = false;
 }
 
-void GameManager::unloadGame() {
+void OsuGameManager::unloadGame() {
   // std::cout << "UnloadingGame" << std::endl;
 
   auto safeParseInt = [](const auto &metaMap, const std::string &key,
@@ -1962,10 +1962,10 @@ void GameManager::unloadGame() {
   // MutexUnlock(RENDER_BLOCK);
   // Global.mutex2.unlock();
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;40m"
-            << "Game fully (?) unloaded\n";
+            << "OsuGame fully (?) unloaded\n";
 }
 
-void GameManager::spawnHitObject(HitObjectData data) {
+void OsuGameManager::spawnHitObject(HitObjectData data) {
   // spawn a new hitobject, the cool way
   HitObject *temp;
   if (data.type == 1) {
@@ -1984,7 +1984,7 @@ void GameManager::spawnHitObject(HitObjectData data) {
   // objects.push_back(temp);
 }
 
-void GameManager::destroyHitObject(Node *node) {
+void OsuGameManager::destroyHitObject(Node *node) {
   // declare a hitobject dead
   ((HitObject *)node->object)->data.destruct = false;
   // dead_objects.push_back((HitObject*)node->object);
@@ -1994,7 +1994,7 @@ void GameManager::destroyHitObject(Node *node) {
   // std::endl; objects.erase(objects.begin()+index);
 }
 
-void GameManager::destroyDeadHitObject(Node *node) {
+void OsuGameManager::destroyDeadHitObject(Node *node) {
   // somehow "kill" the "dead" object
   /*if(dead_objects[index]->data.type == 2){
           Slider* tempslider = dynamic_cast<Slider*>(dead_objects[index]);
@@ -2015,15 +2015,15 @@ void GameManager::destroyDeadHitObject(Node *node) {
   // }
 }
 
-void GameManager::render_points() {
+void OsuGameManager::render_points() {
   // garbage digit finder code but it works, NO IT DOESNT WORK WITH SOME SKINS
 }
 
-void GameManager::render_combo() {
+void OsuGameManager::render_combo() {
   // garbage digit finder code but it works, NO IT DOESNT WORK WITH SOME SKINS
 }
 
-void GameManager::loadGameTextures() {
+void OsuGameManager::loadGameTextures() {
   double startMs = getGlobalTimer();
   if (Global.GameTextures == TEXTUREOPS_START_LOADING) {
     Global.GameTextures = TEXTUREOPS_LOADING_IN_PROGRESS;
@@ -2263,7 +2263,7 @@ void GameManager::loadGameTextures() {
 }
 
 
-void GameManager::unloadGameTextures() {
+void OsuGameManager::unloadGameTextures() {
 
   std::cout << "\e[1;38;5;236m[INFO] \e[38;5;236m" << "Unloading Textures"
             << std::endl;
@@ -2440,8 +2440,8 @@ std::vector<Vector2> interpolate2(std::vector<Vector2> &coordinates,
   return result;
 }
 
-// std::vector<int> GameManager::sliderPreInit(HitObjectData data){
-int *GameManager::sliderPreInit(HitObjectData data) {
+// std::vector<int> OsuGameManager::sliderPreInit(HitObjectData data){
+int *OsuGameManager::sliderPreInit(HitObjectData data) {
   bool durationNull = false;
   double templength = data.length;
   if (data.length <= 1) {
@@ -2785,7 +2785,7 @@ int *GameManager::sliderPreInit(HitObjectData data) {
 
 // Load all the sounds the game actually needs. Call this after actually parsing
 // the game
-void GameManager::loadGameSounds() {
+void OsuGameManager::loadGameSounds() {
   long long int loadedBytes = 0;
   SoundFilesAll.data.clear();
   SoundFilesAll.loaded.clear();

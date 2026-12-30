@@ -96,10 +96,10 @@ const float OPACITY_AT_EDGE_DEFAULT = 0.6f;
 const float OPACITY_AT_CENTRE_DEFAULT = 0.6f;
 const float SHADOW_ALPHA_DEFAULT = 0.35f;
 
-inline float MeshBorderPortion() { return std::clamp(Global.meshBorderPortion, 0.01f, 0.45f); }
-inline float MeshOpacityEdge() { return std::clamp(Global.meshOpacityEdge, 0.0f, 1.0f); }
-inline float MeshOpacityCentre() { return std::clamp(Global.meshOpacityCentre, 0.0f, 1.0f); }
-inline float MeshShadowAlpha() { return std::clamp(Global.meshShadowAlpha, 0.0f, 1.0f); }
+inline float MeshBorderPortion() { return clip(Global.meshBorderPortion, 0.01f, 0.45f); }
+inline float MeshOpacityEdge() { return clip(Global.meshOpacityEdge, 0.0f, 1.0f); }
+inline float MeshOpacityCentre() { return clip(Global.meshOpacityCentre, 0.0f, 1.0f); }
+inline float MeshShadowAlpha() { return clip(Global.meshShadowAlpha, 0.0f, 1.0f); }
 
 // Geometry quality is derived from the ON-SCREEN radius so we never spend
 // triangles that are smaller than a fraction of a pixel (3DS: ~10 segments per
@@ -142,16 +142,8 @@ bool targetReady = false;
 int allocatedWidth = 0;
 int allocatedHeight = 0;
 
-float clipFloat(float v, float lo, float hi) {
-  if (v < lo)
-    return lo;
-  if (v > hi)
-    return hi;
-  return v;
-}
-
 float smoothstep(float t) {
-  t = clipFloat(t, 0.0f, 1.0f);
+  t = clip(t, 0.0f, 1.0f);
   return t * t * (3.0f - 2.0f * t);
 }
 
@@ -166,7 +158,7 @@ Color gradientAt(float position, const Color &accent) {
     borderColor = accent;
   }
   if (position >= AA_PORTION) {
-    float gradient = clipFloat(
+    float gradient = clip(
         (position - MeshBorderPortion()) / (1.0f - MeshBorderPortion()), 0.0f, 1.0f);
     float bodyAlpha =
         MeshOpacityEdge() - (MeshOpacityEdge() - MeshOpacityCentre()) * gradient;
@@ -177,17 +169,17 @@ Color gradientAt(float position, const Color &accent) {
         Color{static_cast<unsigned char>(accent.r * bright),
               static_cast<unsigned char>(accent.g * bright),
               static_cast<unsigned char>(accent.b * bright), 255},
-        clipFloat(bodyAlpha, 0.0f, 1.0f));
+        clip(bodyAlpha, 0.0f, 1.0f));
     if(Global.coloredBorder){
       bodyColour = Fade(Color{static_cast<unsigned char>(64 * bright),
         static_cast<unsigned char>(48 * bright),
         static_cast<unsigned char>(64 * bright),255},
-        clipFloat(bodyAlpha, 0.0f, 1.0f));
+        clip(bodyAlpha, 0.0f, 1.0f));
     }
     float innerStart = MeshBorderPortion() - AA_PORTION * 0.5f;
     float innerEnd = MeshBorderPortion() + AA_PORTION * 0.5f;
     if (position < innerEnd) {
-      float t = smoothstep(clipFloat((position - innerStart), 0.0f, std::numeric_limits<float>::max()) / (innerEnd - innerStart));
+      float t = smoothstep(clip((position - innerStart), 0.0f, std::numeric_limits<float>::max()) / (innerEnd - innerStart));
       return Color{
           static_cast<unsigned char>(borderColor.r + (bodyColour.r - borderColor.r) * t),
           static_cast<unsigned char>(borderColor.g + (bodyColour.g - borderColor.g) * t),
@@ -201,7 +193,7 @@ Color gradientAt(float position, const Color &accent) {
   // there is no transparent gap between the two. Shadow peaks at the visual
   // edge (position 0) and smoothstep-fades out at the rim.
   float shadowDepth = MESH_SLIDER_SHADOW_SCALE - 1.0f;
-  float whiteA = clipFloat(position / AA_PORTION, 0.0f, 1.0f);
+  float whiteA = clip(position / AA_PORTION, 0.0f, 1.0f);
   float shadowA;
   if (position >= 0.0f)
     shadowA = MeshShadowAlpha() * (1.0f - whiteA);
@@ -311,7 +303,7 @@ std::vector<Vector2> simplifyPath(const std::vector<Vector2> &pts, float eps) {
       if (len2 < 1e-12f) {
         dist2 = dotProduct(ap, ap);
       } else {
-        float t = clipFloat(dotProduct(ap, d) / len2, 0.0f, 1.0f);
+        float t = clip(dotProduct(ap, d) / len2, 0.0f, 1.0f);
         Vector2 q = subVectors(ap, scaleVector(d, t));
         dist2 = dotProduct(q, q);
       }
@@ -348,7 +340,7 @@ Quality qualityFor(float radius) {
   if (rPx < 1.0f)
     rPx = 1.0f;
   float dTheta =
-      2.0f * acosf(clipFloat(1.0f - MESHSLIDER_SAG_PX / rPx, -1.0f, 1.0f));
+      2.0f * acosf(clip(1.0f - MESHSLIDER_SAG_PX / rPx, -1.0f, 1.0f));
   int cap = (int)(ceilf(PI / std::max(dTheta, 0.01f)));
   int div = 1;
   #ifdef THREEDS_BUILD
@@ -373,7 +365,7 @@ void refreshCache(MeshSliderCache &c, const std::vector<Vector2> &src,
   float threshold = std::max(1.0f, Global.adaptiveRdpThreshold);
   if (src.size() > threshold) {
     float factor = sqrtf(src.size() / threshold);
-    eps *= clipFloat(factor, 1.0f, 8.0f);
+    eps *= clip(factor, 1.0f, 8.0f);
   }
   c.points = simplifyPath(src, eps); // Long sliders are just pain bruh
   c.meshValid = false;
@@ -640,7 +632,7 @@ void ensureMeshUpTo(MeshSliderCache &c, float radius, const Quality &q,
   if (n < 2)
     return;
   float total = c.arcLength.back();
-  dmax = clipFloat(dmax, 0.0f, total);
+  dmax = clip(dmax, 0.0f, total);
 
   if (!c.cap0Done) {
     c.cap0Start = (int)(c.mesh.size());
@@ -742,8 +734,8 @@ void MeshSliderRender(const MeshSliderDrawData &data) {
   // emitted, so the work is spread across frames instead of one big rebuild.
   ensureMeshUpTo(cache, radius, q, total);
 
-  float startD = clipFloat(data.startProgress, 0.0f, 1.0f) * total;
-  float endD = clipFloat(data.endProgress, 0.0f, 1.0f) * total;
+  float startD = clip(data.startProgress, 0.0f, 1.0f) * total;
+  float endD = clip(data.endProgress, 0.0f, 1.0f) * total;
   if (endD <= startD)
     endD = startD + 0.01f; // keep a dot alive
 
@@ -827,12 +819,12 @@ void MeshSliderRender(const MeshSliderDrawData &data) {
                       ScaleCordY(maxY + 1.2f * data.radius * MESH_SLIDER_SHADOW_SCALE)};
   // small margins for a bit more space i guess?
 
-  int screenX = clipFloat(std::min(screenTL.x, screenBR.x), 0.0f, screenWidth);
-  int screenY = clipFloat(std::min(screenTL.y, screenBR.y), 0.0f, screenHeight);
+  int screenX = clip(std::min(screenTL.x, screenBR.x), 0.0f, screenWidth);
+  int screenY = clip(std::min(screenTL.y, screenBR.y), 0.0f, screenHeight);
   int regionW =
-      clipFloat(std::max(screenTL.x, screenBR.x), 0.0f, screenWidth) - screenX;
+      clip(std::max(screenTL.x, screenBR.x), 0.0f, screenWidth) - screenX;
   int regionH =
-      clipFloat(std::max(screenTL.y, screenBR.y), 0.0f, screenHeight) - screenY;
+      clip(std::max(screenTL.y, screenBR.y), 0.0f, screenHeight) - screenY;
   if (regionW < 1 || regionH < 1)
     return;
 
@@ -841,14 +833,14 @@ void MeshSliderRender(const MeshSliderDrawData &data) {
   Vector2 targetBR =
       toTarget({maxX + 1.2f * data.radius * MESH_SLIDER_SHADOW_SCALE, maxY + 1.2f * data.radius * MESH_SLIDER_SHADOW_SCALE});
   int targetX =
-      clipFloat(std::min(targetTL.x, targetBR.x), 0.0f, allocatedWidth);
+      clip(std::min(targetTL.x, targetBR.x), 0.0f, allocatedWidth);
   int targetY =
-      clipFloat(std::min(targetTL.y, targetBR.y), 0.0f, allocatedHeight);
+      clip(std::min(targetTL.y, targetBR.y), 0.0f, allocatedHeight);
   int targetW =
-      clipFloat(std::max(targetTL.x, targetBR.x), 0.0f, allocatedWidth) -
+      clip(std::max(targetTL.x, targetBR.x), 0.0f, allocatedWidth) -
       targetX;
   int targetH =
-      clipFloat(std::max(targetTL.y, targetBR.y), 0.0f, allocatedHeight) -
+      clip(std::max(targetTL.y, targetBR.y), 0.0f, allocatedHeight) -
       targetY;
   if (targetW < 1 || targetH < 1)
     return;

@@ -18,7 +18,7 @@ void Circle::init(){
 
 // Update the logic of a singular cicrcle object
 void Circle::update(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
 
     // The circle is not clickable after some time so we check that
     if(gm->currentTime*1000.0f > data.time + gm->gameFile.p50Final){
@@ -44,8 +44,8 @@ void Circle::update(){
 
 // Render the circle object
 void Circle::render(){
-    // Get the current Game Manager instance
-    GameManager* gm = GameManager::getInstance();
+    // Get the current OsuGame Manager instance
+    OsuGameManager* gm = OsuGameManager::getInstance();
 
     // Calculate the scale of the approach circle using osu! tactics
     float approachScale = 3.5f*easeInOutCubic((1-(gm->currentTime*1000.0f - data.time + gm->gameFile.preempt)/gm->gameFile.preempt))+1.0f;
@@ -77,8 +77,8 @@ void Circle::render(){
 
 // Render the circle after its life cycle of being clicked or missed
 void Circle::dead_render(){
-    // Get current Game Manager instance
-    GameManager* gm = GameManager::getInstance();
+    // Get current OsuGame Manager instance
+    OsuGameManager* gm = OsuGameManager::getInstance();
 
     // Respectively the opacity fade of the points and the circle itself
     float clampedFade = (gm->gameFile.fade_in/1.0f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/1.0f);
@@ -123,7 +123,7 @@ void Circle::dead_render(){
 
 // Gives us just enough time to play the outro animation
 void Circle::dead_update(){
-    GameManager* gm = GameManager::getInstance();
+    OsuGameManager* gm = OsuGameManager::getInstance();
     // We need just enough time, this setting is enough most of the times
     if (data.time+gm->gameFile.fade_in/1.0f < gm->currentTime*1000.0f){
         // Flag object for definitive deletion

@@ -39,7 +39,7 @@ std::vector<std::string> layers(bool includeBeatmap, bool useDefaultSkin) {
 
   if (includeBeatmap && !Global.settings.useDefaultSkin &&
       Global.settings.useBeatmapSkin) {
-    std::string beatmapDir = GameManager::getInstance()->lastPath;
+    std::string beatmapDir = OsuGameManager::getInstance()->lastPath;
     add(beatmapDir);
   }
   add(useDefaultSkin ? "resources/default_skin" : Global.skinPath);
@@ -169,7 +169,7 @@ struct SkinLoadJob {
 SkinLoadJob g_job;
 }
 
-void beginGameplaySkinLoad(GameManager &gm,
+void beginGameplaySkinLoad(OsuGameManager &gm,
                            const std::vector<std::string> &dirs,
                            bool onlyIfEmpty) {
   g_job = SkinLoadJob{};
@@ -224,7 +224,7 @@ void beginGameplaySkinLoad(GameManager &gm,
          "default-" + dig + ".png"}, &g_job.scoreLayer);
   }
 
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
+  for (int i = 0; i < OsuGameManager::MAX_SLIDERB_FRAMES; i++) {
     char name[32], padded[32];
     std::snprintf(name, sizeof(name), "sliderb%d.png", i);
     std::snprintf(padded, sizeof(padded), "sliderb%02d.png", i);
@@ -240,7 +240,7 @@ void beginGameplaySkinLoad(GameManager &gm,
   }
 }
 
-bool stepGameplaySkinLoad(GameManager &gm, double budgetMs) {
+bool stepGameplaySkinLoad(OsuGameManager &gm, double budgetMs) {
   if (!g_job.active)
     return true;
   double start = getGlobalTimer();
@@ -256,7 +256,7 @@ bool stepGameplaySkinLoad(GameManager &gm, double budgetMs) {
   }
 
   int frameCount = 0;
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++) {
+  for (int i = 0; i < OsuGameManager::MAX_SLIDERB_FRAMES; i++) {
     if (gm.sliderbFrames[i].id == 0)
       break;
     frameCount = i + 1;
@@ -274,14 +274,14 @@ bool stepGameplaySkinLoad(GameManager &gm, double budgetMs) {
   return true;
 }
 
-void loadGameplaySkinTextures(GameManager &gm,
+void loadGameplaySkinTextures(OsuGameManager &gm,
                               const std::vector<std::string> &dirs,
                               bool onlyIfEmpty) {
   beginGameplaySkinLoad(gm, dirs, onlyIfEmpty);
   while (!stepGameplaySkinLoad(gm, 1000.0)) {}
 }
 
-void filterGameplaySkinTextures(GameManager &gm) {
+void filterGameplaySkinTextures(OsuGameManager &gm) {
   Texture2D *single[] = {
       &gm.hitCircle,        &gm.hitCircleOverlay, &gm.selectCircle,
       &gm.approachCircle,   &gm.hit0,             &gm.hit50,
@@ -297,11 +297,11 @@ void filterGameplaySkinTextures(GameManager &gm) {
     SetTextureFilter(&gm.hitCircleNumbers[i], TEXTURE_FILTER_BILINEAR);
     SetTextureFilter(&gm.scoreNumbers[i], TEXTURE_FILTER_BILINEAR);
   }
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++)
+  for (int i = 0; i < OsuGameManager::MAX_SLIDERB_FRAMES; i++)
     SetTextureFilter(&gm.sliderbFrames[i], TEXTURE_FILTER_BILINEAR);
 }
 
-void unloadGameplaySkinTextures(GameManager &gm) {
+void unloadGameplaySkinTextures(OsuGameManager &gm) {
   Texture2D *single[] = {
       &gm.hitCircle,        &gm.hitCircleOverlay, &gm.selectCircle,
       &gm.approachCircle,   &gm.hit0,             &gm.hit50,
@@ -317,7 +317,7 @@ void unloadGameplaySkinTextures(GameManager &gm) {
     UnloadTexture(&gm.hitCircleNumbers[i]);
     UnloadTexture(&gm.scoreNumbers[i]);
   }
-  for (int i = 0; i < GameManager::MAX_SLIDERB_FRAMES; i++)
+  for (int i = 0; i < OsuGameManager::MAX_SLIDERB_FRAMES; i++)
     UnloadTexture(&gm.sliderbFrames[i]);
   gm.sliderbFrameCount = 0;
   gm.sliderb = Texture2D{0};
