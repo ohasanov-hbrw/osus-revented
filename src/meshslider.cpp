@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include "utils.hpp"
 
 
 // Only the mesh generation logic is ripped off online / help of chatbots.
@@ -67,7 +68,10 @@
 
     3.  Plan out architectures / functions, use AI as a tool to help 
         with the tedious solved problems. This way i can focus on the
-        real problems in my repo.
+        real problems in my repo. RDP is a solved problem, creating sliders
+        using depth mapping + such mesh functions is basically too, but
+        I found a way of doing it as the following code shows, just brute 
+        force it. It works. It is mine. 
     
     I think it is already clear what i decided to do. This repo wont
     get a rust rewrite, or like structurally a whole rewrite that happens 
@@ -86,15 +90,11 @@
 const int LUT_SIZE = 128;
 const int LUT_ROWS = 8;
 const size_t MAX_LUTS = 24; // distinct combo colours kept alive
-const float BORDER_PORTION_DEFAULT = 0.192f;
 #ifdef THREEDS_BUILD
 const float AA_PORTION = 0.06f;
 #else
 const float AA_PORTION = 0.02f;
 #endif
-const float OPACITY_AT_EDGE_DEFAULT = 0.6f;
-const float OPACITY_AT_CENTRE_DEFAULT = 0.6f;
-const float SHADOW_ALPHA_DEFAULT = 0.35f;
 
 inline float MeshBorderPortion() { return clip(Global.meshBorderPortion, 0.01f, 0.45f); }
 inline float MeshOpacityEdge() { return clip(Global.meshOpacityEdge, 0.0f, 1.0f); }
@@ -147,10 +147,7 @@ float smoothstep(float t) {
   return t * t * (3.0f - 2.0f * t);
 }
 
-float dotProduct(Vector2 a, Vector2 b) { return a.x * b.x + a.y * b.y; }
-Vector2 addVectors(Vector2 a, Vector2 b) { return {a.x + b.x, a.y + b.y}; }
-Vector2 subVectors(Vector2 a, Vector2 b) { return {a.x - b.x, a.y - b.y}; }
-Vector2 scaleVector(Vector2 v, float s) { return {v.x * s, v.y * s}; }
+
 
 Color gradientAt(float position, const Color &accent) {
   Color borderColor = WHITE;
@@ -266,8 +263,8 @@ void dedupePoints(std::vector<Vector2> &p, float eps) {
     return;
   size_t w = 1;
   for (size_t i = 1; i < p.size(); i++) {
-    Vector2 d = subVectors(p[i], p[w - 1]);
-    if (sqrtf(dotProduct(d, d)) > eps)
+    Vector2 d = p[i] - p[w - 1];
+    if (sqrtf(Vector2DotProduct(d, d)) > eps)
       p[w++] = p[i];
   }
   p.resize(w);
@@ -293,19 +290,19 @@ std::vector<Vector2> simplifyPath(const std::vector<Vector2> &pts, float eps) {
     if (b <= a + 1)
       continue;
     Vector2 A = pts[a];
-    Vector2 d = subVectors(pts[b], A);
-    float len2 = dotProduct(d, d);
+    Vector2 d = pts[b] - A;
+    float len2 = Vector2DotProduct(d, d);
     float worst = -1.0f;
     int worstIdx = -1;
     for (int i = a + 1; i < b; i++) {
-      Vector2 ap = subVectors(pts[i], A);
+      Vector2 ap = pts[i] - A;
       float dist2;
       if (len2 < 1e-12f) {
-        dist2 = dotProduct(ap, ap);
+        dist2 = Vector2DotProduct(ap, ap);
       } else {
-        float t = clip(dotProduct(ap, d) / len2, 0.0f, 1.0f);
-        Vector2 q = subVectors(ap, scaleVector(d, t));
-        dist2 = dotProduct(q, q);
+        float t = clip(Vector2DotProduct(ap, d) / len2, 0.0f, 1.0f);
+        Vector2 q = ap - Vector2Scale(d, t);
+        dist2 = Vector2DotProduct(q, q);
       }
       if (dist2 > worst) {
         worst = dist2;
@@ -372,8 +369,8 @@ void refreshCache(MeshSliderCache &c, const std::vector<Vector2> &src,
   dedupePoints(c.points, 0.01f);
   c.arcLength.assign(c.points.size(), 0.0f);
   for (size_t i = 1; i < c.points.size(); i++) {
-    Vector2 d = subVectors(c.points[i], c.points[i - 1]);
-    c.arcLength[i] = c.arcLength[i - 1] + sqrtf(dotProduct(d, d));
+    Vector2 d = c.points[i] - c.points[i - 1];
+    c.arcLength[i] = c.arcLength[i - 1] + sqrtf(Vector2DotProduct(d, d));
   }
   c.srcData = src.data();
   c.srcCount = src.size();
@@ -394,9 +391,9 @@ void refreshCache(MeshSliderCache &c, const std::vector<Vector2> &src,
   c.dirs.clear();
   c.dirs.resize(n > 1 ? n - 1 : 0);
   for (size_t i = 0; i + 1 < n; i++) {
-    Vector2 d = subVectors(c.points[i + 1], c.points[i]);
-    float len = sqrtf(dotProduct(d, d));
-    c.dirs[i] = len > 1e-6f ? scaleVector(d, 1.0f / len) : Vector2{1.0f, 0.0f};
+    Vector2 d = c.points[i + 1] - c.points[i];
+    float len = sqrtf(Vector2DotProduct(d, d));
+    c.dirs[i] = len > 1e-6f ? Vector2Scale(d, 1.0f / len) : Vector2{1.0f, 0.0f};
   }
   c.segStart.assign(n > 1 ? n - 1 : 0, 0);
   c.joinStart.assign(n, 0);
@@ -504,9 +501,9 @@ void emitStripBridge(std::vector<TexturedVertex> &out, Vector2 p, float u) {
 void emitRidge(std::vector<TexturedVertex> &out, Vector2 a, Vector2 b,
                Vector2 dir, float radius) {
   Vector2 nrm = {-dir.y, dir.x};
-  Vector2 off = scaleVector(nrm, radius);
-  Vector2 al = addVectors(a, off), ar = subVectors(a, off);
-  Vector2 bl = addVectors(b, off), br = subVectors(b, off);
+  Vector2 off = Vector2Scale(nrm, radius);
+  Vector2 al = a + off, ar = a - off;
+  Vector2 bl = b + off, br = b - off;
 #ifdef THREEDS_BUILD
   // One 6-vertex strip covering the same two planar quads.
   emitStripBridge(out, al, 1.0f);
@@ -532,16 +529,16 @@ int emitJoin(std::vector<TexturedVertex> &out, const MeshSliderCache &c, int k,
   float s = cross > 0.0f ? -1.0f : 1.0f;
   Vector2 m0 = {s * -d0.y, s * d0.x};
   Vector2 m1 = {s * -d1.y, s * d1.x};
-  float ang = atan2f(m0.x * m1.y - m0.y * m1.x, dotProduct(m0, m1));
+  float ang = atan2f(m0.x * m1.y - m0.y * m1.x, Vector2DotProduct(m0, m1));
   if (fabsf(ang) < 1e-4f)
     return 0;
   if (fabsf(ang) > PI - 0.01f) {
     Vector2 mid = {-m0.y, m0.x};
-    ang = dotProduct(mid, d0) >= 0.0f ? PI : -PI;
+    ang = Vector2DotProduct(mid, d0) >= 0.0f ? PI : -PI;
   }
   int steps = std::max(1, (int)(ceilf(fabsf(ang) / q.joinStep)));
   Vector2 centre = c.points[k];
-  Vector2 prev = addVectors(centre, scaleVector(m0, radius));
+  Vector2 prev = centre + Vector2Scale(m0, radius);
 #ifdef THREEDS_BUILD
   // Fan as a strip: [C, rim0, C, rim1, ...].
   emitStripBridge(out, centre, 0.0f);
@@ -561,7 +558,7 @@ int emitJoin(std::vector<TexturedVertex> &out, const MeshSliderCache &c, int k,
     float th = ang * j / steps;
     float cc = cosf(th), sn = sinf(th);
     Vector2 m = {m0.x * cc - m0.y * sn, m0.x * sn + m0.y * cc};
-    Vector2 cur = addVectors(centre, scaleVector(m, radius));
+    Vector2 cur = centre + Vector2Scale(m, radius);
     emitTriangle(out, centre, 0.0f, prev, 1.0f, cur, 1.0f);
     prev = cur;
   }
@@ -588,9 +585,9 @@ void emitCap(std::vector<TexturedVertex> &out, Vector2 centre, Vector2 tangent,
     float a0 = base - PI / 2.0f + i * PI / q.capSegments;
     float a1 = base - PI / 2.0f + (i + 1) * PI / q.capSegments;
     Vector2 p0 =
-        addVectors(centre, Vector2{cosf(a0) * radius, sinf(a0) * radius});
+        centre + Vector2{cosf(a0) * radius, sinf(a0) * radius};
     Vector2 p1 =
-        addVectors(centre, Vector2{cosf(a1) * radius, sinf(a1) * radius});
+        centre + Vector2{cosf(a1) * radius, sinf(a1) * radius};
     emitTriangle(out, centre, 0.0f, p0, 1.0f, p1, 1.0f);
   }
 #endif
