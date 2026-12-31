@@ -303,6 +303,8 @@ void ResultsMenu::unload() {
   OsuGameManager *gm = OsuGameManager::getInstance();
   gm->objectPoints.clear();
   gm->objectPoints.shrink_to_fit();
+  gm->objectTimings.clear();
+  gm->objectTimings.shrink_to_fit();
   accuracies.clear();
   accuracies.shrink_to_fit();
   bool switchingstateLocked =

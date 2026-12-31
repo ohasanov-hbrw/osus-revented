@@ -384,8 +384,11 @@ void unloadSkinScalePreviewSlider() {
 }
 
 void unloadSkinScalePreviewResources() {
-  if (resourcePack.sliderNeedUnload)
+  if (resourcePack.sliderNeedUnload){
     unloadSkinScalePreviewSlider();
+    if(Global.meshSliders) 
+      MeshSliderFreeResources();
+  }
   if (resourcePack.texturesNeedUnload || resourcePack.texturesLoaded)
     unloadSkinScalePreviewTextures();
 }
@@ -884,6 +887,7 @@ void SkinScaleMenu::textureOps() {
   if (resourcePack.texturesNeedUnload || resourcePack.sliderNeedUnload) {
     std::cout << "unloaded textures that were loaded for settings" << std::endl;
     unloadSkinScalePreviewResources();
+    
     return;
   }
 

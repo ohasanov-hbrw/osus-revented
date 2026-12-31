@@ -1,5 +1,6 @@
 #pragma once
 #include "parser.hpp"
+#include <cstdint>
 #include <raylib.h>
 #include "linkedListImpl.hpp"
 #include "followpoint.hpp"
@@ -67,6 +68,7 @@ class OsuGameManager{
 		std::vector<HitObject*> dead_objects;
 		std::deque<timingSettings> timingSettingsForHitObject;
 		std::vector<int8_t> objectPoints;
+		std::vector<int16_t> objectTimings; 
 
 		HitSound SoundFilesAll;
 		
@@ -181,6 +183,8 @@ class OsuGameManager{
 		bool temprenderSpinnerMetre = false;
 		bool temprenderSpinnerBack = false;
 		bool startMusic = false;
+
+		float outAnimationMs = 1000;
 		
 		std::string currentBackgroundTexture = "";
 		std::string lastPath = "";

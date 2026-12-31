@@ -152,7 +152,9 @@ void Spinner::render(){
 //renders the "dead" Circle
 void Spinner::dead_render(){
     OsuGameManager* gm = OsuGameManager::getInstance();
-    float clampedFade = (gm->gameFile.fade_in/1.5f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/1.5f);
+    float clampedFade = (gm->outAnimationMs/1.0f + data.time - gm->currentTime*1000.0f) / (gm->outAnimationMs/1.0f);
+    clampedFade = clip(clampedFade, 0.0f, 1.0f);
+    clampedFade = 1.0f - easeOutQuad(1.0f - clampedFade);
     if(data.point == 0)
         DrawTextureCenter(&gm->hit0, data.x, data.y, (gm->circlesize/gm->hit0.width)*0.7f * Global.skinScale.hit0 , Fade(WHITE,clampedFade));
     else if(data.point == 1)
@@ -167,7 +169,7 @@ void Spinner::dead_render(){
 void Spinner::dead_update(){
     OsuGameManager* gm = OsuGameManager::getInstance();
     //TODO: gives 400ms for the animation to play, MAKE IT DEPENDANT TO APPROACH RATE
-    if (data.time+gm->gameFile.fade_in/1.5f < gm->currentTime*1000.0f){
+    if (data.time+gm->outAnimationMs/1.0f < gm->currentTime*1000.0f){
         //gm->destroyDeadHitObject(data.index);
         data.expired = true;
     }

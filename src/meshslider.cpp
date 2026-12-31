@@ -548,7 +548,7 @@ int emitJoin(std::vector<TexturedVertex> &out, const MeshSliderCache &c, int k,
     float th = ang * j / steps;
     float cc = cosf(th), sn = sinf(th);
     Vector2 m = {m0.x * cc - m0.y * sn, m0.x * sn + m0.y * cc};
-    Vector2 cur = addVectors(centre, scaleVector(m, radius));
+    Vector2 cur = centre + Vector2Scale(m, radius);
     emitVertex(out, centre, 0.0f);
     emitVertex(out, cur, 1.0f);
   }
@@ -575,7 +575,7 @@ void emitCap(std::vector<TexturedVertex> &out, Vector2 centre, Vector2 tangent,
   emitVertex(out, centre, 0.0f);
   for (int i = 0; i <= q.capSegments; i++) {
     float a = base - PI / 2.0f + i * PI / q.capSegments;
-    Vector2 p = addVectors(centre, Vector2{cosf(a) * radius, sinf(a) * radius});
+    Vector2 p = centre + Vector2{cosf(a) * radius, sinf(a) * radius};
     emitVertex(out, p, 1.0f);
     if (i < q.capSegments)
       emitVertex(out, centre, 0.0f);

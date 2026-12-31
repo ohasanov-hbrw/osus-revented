@@ -2204,11 +2204,15 @@ void Slider::render() {
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y,
                       (gm->circlesize / (float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay,
                       Fade(WHITE, clampedFade));
-    if (!hideApproachCircle)
+    if (!hideApproachCircle){
+      float approachFadeDuration = std::min(gm->gameFile.fade_in * 2.0f, (float)gm->gameFile.preempt);
+      float approachFade = clip((gm->gameFile.preempt - data.time + gm->currentTime * 1000.0f) / approachFadeDuration, 0.0f, 0.9f);
+      renderColor.a = (unsigned char)(approachFade * 255);
       DrawTextureCenter(&gm->approachCircle, data.x, data.y,
                         approachScale *
                             (gm->circlesize / (float)gm->approachCircle.width) * Global.skinScale.approachcircle,
                         renderColor);
+      }
 
   } else if (data.time + gm->gameFile.fade_in / 1.0f >
              gm->currentTime * 1000.0f) {
@@ -2220,10 +2224,10 @@ void Slider::render() {
         (gm->gameFile.fade_in / 4.0f);
 
     clampedFade = clip(clampedFade, 0.0f, 1.0f);
-    clampedFade = easeInOutCubic(clampedFade);
+    clampedFade = 1.0f - easeOutQuad(1.0f - clampedFade);
 
     clampedFade2 = clip(clampedFade2, 0.0f, 1.0f);
-    clampedFade2 = easeInOutCubic(clampedFade2);
+    clampedFade2 = 1.0f - easeOutQuad(1.0f - clampedFade2);
 
     float scale =
         (gm->currentTime * 1000.0f + gm->gameFile.fade_in / 2.0f - data.time) /
@@ -2267,24 +2271,24 @@ void Slider::dead_render() {
 
   OsuGameManager *gm = OsuGameManager::getInstance();
   float clampedFade =
-      (gm->gameFile.fade_in / 1.0f + data.time - gm->currentTime * 1000.0f) /
-      (gm->gameFile.fade_in / 1.0f);
+      (gm->outAnimationMs / 1.0f + data.time - gm->currentTime * 1000.0f) /
+      (gm->outAnimationMs / 1.0f);
   float clampedFade2 =
-      (gm->gameFile.fade_in / 2.0f + data.time - gm->currentTime * 1000.0f) /
-      (gm->gameFile.fade_in / 2.0f);
+      (gm->outAnimationMs / 2.0f + data.time - gm->currentTime * 1000.0f) /
+      (gm->outAnimationMs / 2.0f);
   float clampedFade3 =
-      (gm->gameFile.fade_in / 6.0f + data.time - gm->currentTime * 1000.0f) /
-      (gm->gameFile.fade_in / 6.0f);
+      (gm->outAnimationMs / 6.0f + data.time - gm->currentTime * 1000.0f) /
+      (gm->outAnimationMs / 6.0f);
 
   clampedFade = clip(clampedFade, 0.0f, 1.0f);
-  clampedFade = easeInOutCubic(clampedFade);
+  clampedFade = 1.0f - easeOutQuad(1.0f - clampedFade);
 
   clampedFade2 = clip(clampedFade2, 0.0f, 1.0f);
-  clampedFade2 = easeInOutCubic(clampedFade2);
+  clampedFade2 = 1.0f - easeOutQuad(1.0f - clampedFade2);
   clampedFade2 = clampedFade2 * 0.7;
 
   clampedFade3 = clip(clampedFade3, 0.0f, 1.0f);
-  clampedFade3 = easeInOutCubic(clampedFade3);
+  clampedFade3 = 1.0f - easeOutQuad(1.0f - clampedFade3);
   clampedFade3 = clampedFade3 * 0.7;
 
   // Keep the ball and follow circle fading in lockstep with the slider body.
@@ -2300,12 +2304,12 @@ void Slider::dead_render() {
         meshSnakeEnd = draw;
       }
       renderMeshBody(bodyFade, false);
-      float scale = (gm->currentTime * 1000.0f + gm->gameFile.fade_in / 2.0f -
+      float scale = (gm->currentTime * 1000.0f + gm->outAnimationMs / 4.0f -
                      data.time) /
-                    (gm->gameFile.fade_in / 2.0f);
+                    (gm->outAnimationMs / 4.0f);
       scale = clip(scale, 1, 2);
       scale -= 1.0;
-      scale = easeInOutCubic(scale);
+      scale = easeOutQuad(scale);
       scale += 1.0;
 
       Color renderColor;
@@ -2414,11 +2418,11 @@ void Slider::dead_render() {
     }
 
     float scale =
-        (gm->currentTime * 1000.0f + gm->gameFile.fade_in / 2.0f - data.time) /
-        (gm->gameFile.fade_in / 2.0f);
+        (gm->currentTime * 1000.0f + gm->outAnimationMs / 4.0f - data.time) /
+        (gm->outAnimationMs / 4.0f);
     scale = clip(scale, 1, 2);
     scale -= 1.0;
-    scale = easeInOutCubic(scale);
+    scale = easeOutQuad(scale);
     scale += 1.0;
 
     Color renderColor;
@@ -2506,7 +2510,7 @@ void Slider::dead_update() {
   followAnim -= dt / 0.15f;
   if (followAnim < 0.0f)
     followAnim = 0.0f;
-  if (data.time + gm->gameFile.fade_in / 1.0f < gm->currentTime * 1000.0f) {
+  if (data.time + gm->outAnimationMs / 1.0f < gm->currentTime * 1000.0f) {
     readyToDelete = true;
     if (!data.textureReady) {
       deinit();

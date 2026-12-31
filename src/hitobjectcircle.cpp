@@ -25,7 +25,7 @@ void Circle::update(){
         // This is needed for dead_update to work properly
         data.time = gm->currentTime*1000.0f;
         data.point = 0;
-
+        gm->objectTimings.push_back(gm->currentTime * 1000.0f - data.time);
         // Resets the combo if the circle was completely missed
         if(gm->clickCombo > 30){
             // If you already had a combo higher than 30, play a combo break sound
@@ -71,6 +71,9 @@ void Circle::render(){
     DrawTextureCenter(&gm->hitCircle, data.x, data.y, (gm->circlesize/(float)gm->hitCircle.width) * Global.skinScale.hitcircle, renderColor);
     DrawCNumbersCenter(data.comboNumber, data.x, data.y, (gm->circlesize/(float)Global.textureSize.comboNumber) * Global.skinScale.numbers, Fade(WHITE,clampedFade), &gm->hitCircleNumbers[0], Global.skinScale.skinHitCircleOverlap);
     DrawTextureCenter(&gm->hitCircleOverlay, data.x, data.y, (gm->circlesize/(float)gm->hitCircleOverlay.width) * Global.skinScale.hitcircleoverlay , Fade(WHITE,clampedFade));
+    float approachFadeDuration = std::min(gm->gameFile.fade_in * 2.0f, (float)gm->gameFile.preempt);
+    float approachFade = clip((gm->gameFile.preempt - data.time + gm->currentTime * 1000.0f) / approachFadeDuration, 0.0f, 0.9f);
+    renderColor.a = (unsigned char)(approachFade * 255);
     DrawTextureCenter(&gm->approachCircle, data.x, data.y, approachScale*(gm->circlesize/(float)gm->approachCircle.width) * Global.skinScale.approachcircle , renderColor);//renderColor);
 
 }
@@ -81,17 +84,17 @@ void Circle::dead_render(){
     OsuGameManager* gm = OsuGameManager::getInstance();
 
     // Respectively the opacity fade of the points and the circle itself
-    float clampedFade = (gm->gameFile.fade_in/1.0f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/1.0f);
-    float clampedFade2 = (gm->gameFile.fade_in/4.0f + data.time - gm->currentTime*1000.0f) / (gm->gameFile.fade_in/4.0f);
+    float clampedFade = (gm->outAnimationMs/1.0f + data.time - gm->currentTime*1000.0f) / (gm->outAnimationMs/1.0f);
+    float clampedFade2 = (gm->outAnimationMs/4.0f + data.time - gm->currentTime*1000.0f) / (gm->outAnimationMs/4.0f);
 
     clampedFade = clip(clampedFade, 0.0f, 1.0f);
-    clampedFade = easeInOutCubic(clampedFade);
+    clampedFade = 1.0f - easeOutQuad(1.0f - clampedFade);
 
     clampedFade2 = clip(clampedFade2, 0.0f, 1.0f);
-    clampedFade2 = easeInOutCubic(clampedFade2);
+    clampedFade2 = 1.0f - easeOutQuad(1.0f - clampedFade2);
 
     // Scaling up for a cooler animation
-    float scale = (gm->currentTime*1000.0f + gm->gameFile.fade_in/2.0f - data.time) / (gm->gameFile.fade_in/2.0f);
+    float scale = (gm->currentTime*1000.0f + gm->outAnimationMs/4.0f - data.time) / (gm->outAnimationMs/4.0f);
     scale = clip(scale,1,2);
     scale -= 1.0;
     scale = easeOutQuad(scale);
@@ -125,7 +128,7 @@ void Circle::dead_render(){
 void Circle::dead_update(){
     OsuGameManager* gm = OsuGameManager::getInstance();
     // We need just enough time, this setting is enough most of the times
-    if (data.time+gm->gameFile.fade_in/1.0f < gm->currentTime*1000.0f){
+    if (data.time+gm->outAnimationMs/1.0f < gm->currentTime*1000.0f){
         // Flag object for definitive deletion
         data.expired = true;
     }

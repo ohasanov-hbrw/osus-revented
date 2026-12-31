@@ -271,7 +271,7 @@ void OsuGameManager::update() {
     }
 
     if (stop && hitObjectNode->prev == NULL && (Global.Key1P or Global.Key2P)) {
-      if (hitObject->data.type != 2) {
+      if (hitObject->data.type == 1) {
         if (CheckCollisionPointCircle(
                 Global.MousePosition,
                 Vector2{static_cast<float>(hitObject->data.x),
@@ -281,6 +281,7 @@ void OsuGameManager::update() {
               gameFile.p50Final + Global.extraJudgementTime / 2.0f) {
             hitObject->data.point = 0;
             objectPoints.push_back(OSU_0);
+            objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
             if (clickCombo > 30) {
               SetSoundVolume(&SoundFilesAll.data["combobreak"],
                              (float)(Global.masterVolume * Global.hitVolume));
@@ -299,6 +300,7 @@ void OsuGameManager::update() {
                 (50 * (std::max(clickCombo - 1, 0) * difficultyMultiplier * 1) /
                  25);
             objectPoints.push_back(OSU_50);
+            objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
             clickCombo++;
             hit50s++;
             Global.errorDiv++;
@@ -316,6 +318,7 @@ void OsuGameManager::update() {
                 (100 *
                  (std::max(clickCombo - 1, 0) * difficultyMultiplier * 1) / 25);
             objectPoints.push_back(OSU_100);
+            objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
             clickCombo++;
             hit100s++;
             Global.errorDiv++;
@@ -332,6 +335,7 @@ void OsuGameManager::update() {
                 (300 *
                  (std::max(clickCombo - 1, 0) * difficultyMultiplier * 1) / 25);
             objectPoints.push_back(OSU_300);
+            objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
             clickCombo++;
             hit300s++;
             Global.errorDiv++;
@@ -393,10 +397,11 @@ void OsuGameManager::update() {
                           (float)hitObject->data.y},
                   circlesize / 2.0f) &&
               currentTime * 1000.0f <
-                  tempslider->data.time + gameFile.p50Final) {
+                  tempslider->data.time + gameFile.p50Final && !(tempslider->earlyhit || tempslider->is_hit_at_first)) {
             if (std::abs(currentTime * 1000.0f - tempslider->data.time) >
                 gameFile.p50Final + Global.extraJudgementTime / 2.0f) {
-              tempslider->is_hit_at_first = true;
+              if(currentTime * 1000.0f - tempslider->data.time < gameFile.p50Final + Global.extraJudgementTime / 2.0f)
+                tempslider->is_hit_at_first = true;
               stop = false;
               tempslider->earlyhit = true;
               if (clickCombo > 30) {
@@ -409,6 +414,7 @@ void OsuGameManager::update() {
               Global.Key1P = false;
               Global.Key2P = false;
             } else {
+              objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
               tempslider->is_hit_at_first = true;
               stop = false;
               clickCombo++;
@@ -458,6 +464,7 @@ void OsuGameManager::update() {
           destroyHitObject(hitObjectNode);
         }
       } else {
+        hitObject->data.touch = true;
         hitObject->update();
         if (hitObject->data.destruct == true) {
           destroyHitObject(hitObjectNode);
@@ -478,6 +485,7 @@ void OsuGameManager::update() {
                 (300 *
                  (std::max(clickCombo - 1, 0) * difficultyMultiplier * 1) / 25);
             objectPoints.push_back(OSU_300);
+            objectTimings.push_back(currentTime * 1000.0f - hitObject->data.time);
             clickCombo++;
             hit300s++;
             int volume = hitObject->data.volume;
@@ -766,13 +774,13 @@ void OsuGameManager::render() {
     change2 = 0;
   }
   change2 = clip(change2, 0.01, 25);
-  float scale = clip((float)sqrt((float)change2), 0.0f, 5.0f) / 100;
+  float scale = clip((float)sqrt((float)change2), 0.0f, 3.0f) / 100;
   const Texture2D &scoreDigit =
       scoreNumbers[0].id != 0 ? scoreNumbers[0] : numbers[0];
   DrawCNumbersRight(animatedScore, 640 - 15 + (ScaleCordX(0) / Scale(1)),
                     (15 + scale * (scoreDigit.height / 4.0)) -
                         (ScaleCordY(0) / Scale(1)),
-                    0.5f + scale, Fade(WHITE, 0.8 - scale),
+                    0.6f + scale, Fade(WHITE, 1),
                     &scoreNumbers[0], Global.skinScale.skinScoreOverlap);
 
   if (clickCombo > lastClickComboForPop) {
@@ -784,8 +792,8 @@ void OsuGameManager::render() {
     if (comboPop < 0.0f)
       comboPop = 0.0f;
   }
-  float comboScale = 0.6f * (1.0f + 0.2f * comboPop);
-  float comboBaseScale = 0.6f;
+  float comboScale = 0.6f * (1.0f + 0.4f * comboPop);
+  float comboBaseScale = 0.7f;
   float comboY = 460 + ((GetScreenHeight() - Scale(480))) / Scale(2) -
                  (numbers[0].height * (comboScale - comboBaseScale)) / 8.0f;
   DrawCNumbersLeft(
@@ -806,7 +814,30 @@ void OsuGameManager::render() {
         Scale(20.05), Scale(2), WHITE);
     ////Global.mutex.unlock();
   }
-  // render the points and the combo
+  float leftMostX = 0 - Global.ZeroPoint.x / Global.Scale;
+  float rightMostX = 640 + Global.ZeroPoint.x / Global.Scale;
+  float topMostY = 0 - Global.ZeroPoint.y / Global.Scale;
+  float bottomMostY = 480 + Global.ZeroPoint.y / Global.Scale;
+
+  if (gameFile.p50Final > 0.0f) {
+    DrawRectangle(ScaleCordX(leftMostX + 5), ScaleCordY(240 - 80 * 0.5f - 1), Scale(3.0f), Scale(80 + 2),  {220, 175, 70, 255}); 
+    DrawRectangle(ScaleCordX(leftMostX + 5), ScaleCordY(240 - 80 * (gameFile.p100Final / gameFile.p50Final) * 0.5f - 1), Scale(3.0f), Scale(2+ 80 * (gameFile.p100Final / gameFile.p50Final)), {90, 230, 20, 255});
+    DrawRectangle(ScaleCordX(leftMostX + 5), ScaleCordY(240 - 80 * (gameFile.p300Final / gameFile.p50Final) * 0.5f- 1), Scale(3.0f), Scale(2+ 80 * (gameFile.p300Final / gameFile.p50Final)), {50, 190, 230, 255});
+  }
+  int count = (int)objectTimings.size();
+  int start = std::max(0, count - 10);
+
+  for (int i = start; i < count; i++) {
+    if ((std::fabs(objectTimings[i] / gameFile.p50Final) * 40.f) < 40.f) {
+      int age = (count - 1) - i;
+      unsigned char c = (unsigned char)(250.f * ((11 - age) / 11.f));
+      DrawRectangle(ScaleCordX(leftMostX + 2),
+                    ScaleCordY(240 - 2 * 0.5f - (objectTimings[i] / gameFile.p50Final) * 40.f),
+                    Scale(9.0f),
+                    Scale(2),
+                    {c, c, c, c});
+    }
+  }
 }
 
 void OsuGameManager::run() {
@@ -1098,7 +1129,8 @@ void OsuGameManager::loadGame(std::string filename) {
   currentBackgroundTexture = "";
   objectPoints.clear();
   objectPoints.shrink_to_fit();
-
+  objectTimings.clear();
+  objectTimings.shrink_to_fit();
 
   while (true) {
     if (objectsLinkedList.getHead() == NULL)
@@ -1133,6 +1165,9 @@ void OsuGameManager::loadGame(std::string filename) {
   Global.loadingState = LOADINGSTATE_PRECALC_HITOBJECT;
   Global.numberLines = gameFile.hitObjects.size();
   Global.parsedLines = 0;
+
+  objectPoints.reserve(gameFile.hitObjects.size() + 10);
+  objectTimings.reserve(gameFile.hitObjects.size() + 10);
 
   // reverse the hitobject array because we need it reversed for it to make
   // sense (and make it faster because pop_back)
